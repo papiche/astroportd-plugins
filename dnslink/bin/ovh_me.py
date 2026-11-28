@@ -325,7 +325,7 @@ def cmd_coops(planes, query=None, out=print):
     for p in planes:
         try:
             s = ovh_settings(p, query)
-            out(f"{p['name']}\t{'zone ' + s['OVH_ZONE'] if s else 'paramètres OVH absents (Options › DNSLink OVH)'}")
+            out(f"{p['name']}\t{'zone ' + s['OVH_ZONE'] if s else 'paramètres OVH absents (Ma station › Économie › Régie, Configuration coopérative)'}")
         except Failure as e:
             out(f"{p['name']}\tindisponible : {e}")
 
@@ -354,7 +354,7 @@ def run(argv, query=None, transport=None, out=print):
     plane = choose_plane(planes, coop, query)
     settings = ovh_settings(plane, query)
     if not settings:
-        raise Failure(f"coopérative « {plane['name']} » : OVH_APP_KEY / OVH_APP_SECRET / OVH_CONSUMER_KEY absents de sa configuration (Options › DNSLink OVH)")
+        raise Failure(f"coopérative « {plane['name']} » : OVH_APP_KEY / OVH_APP_SECRET / OVH_CONSUMER_KEY absents de sa configuration (Ma station › Économie › Régie, Configuration coopérative)")
     ovh = Ovh(settings, transport)
     zone_at = {"list": 0, "get": 1, "delete": 1}.get(cmd, 2)
     zone = (rest[zone_at] if len(rest) > zone_at else "") or settings["OVH_ZONE"]

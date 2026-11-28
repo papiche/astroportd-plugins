@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Plugin media : mode d'emploi</title>
+<meta name="description" content="Déposer ses films, séries, vidéos web, musiques et mix de DJ dans son espace astroportd : recettes pas à pas, où les retrouver, que faire quand ça coince.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <nav class="crumb"><a href="https://github.com/papiche/astroportd">astroportd</a> › <a href="./">Plugins</a> › media</nav>
+  <h1>Une vidéothèque et une discothèque à vous</h1>
+  <p class="lead">Le plugin <code>media</code> prend un fichier (ou une adresse web), le met au bon format, retrouve sa fiche (affiche, résumé, acteurs, sous-titres), et le <strong>dépose dans votre espace</strong>. Vous le retrouvez ensuite dans <em>Fichiers › Médiathèque</em>, sur votre téléphone, votre ordinateur ou le salon, et vous choisissez qui d'autre peut le voir.</p>
+
+  <ul class="toc">
+    <li><a href="#avant">Avant de commencer</a></li>
+    <li><a href="#installer">Installer et brancher son compte</a></li>
+    <li><a href="#recettes">Les recettes</a></li>
+    <li><a href="#resultat">Où ça arrive</a></li>
+    <li><a href="#voit">Qui voit quoi</a></li>
+    <li><a href="#amis">Quand un ami l'a déjà</a></li>
+    <li><a href="#coince">Quand ça coince</a></li>
+    <li><a href="#limites">Limites</a></li>
+  </ul>
+
+  <h2 id="avant">Avant de commencer</h2>
+  <p>Le plugin tourne <strong>sur une machine où vous avez le fichier</strong> (souvent celle de la station, ou votre ordinateur de bureau). Il n'installe rien dans le système et ne demande pas <code>sudo</code>.</p>
+  <table>
+    <tr><th>Il faut</th><th>Pourquoi</th><th>Comment l'avoir</th></tr>
+    <tr><td><code>python3</code>, <code>ffmpeg</code>, <code>ffprobe</code></td><td>lire et convertir les vidéos et les sons</td><td><code>sudo apt install python3 ffmpeg</code></td></tr>
+    <tr><td><code>yt-dlp</code> <em>(facultatif)</em></td><td>déposer une vidéo ou une musique à partir d'une adresse web</td><td><code>pipx install yt-dlp</code></td></tr>
+    <tr><td>une clé <code>TMDB_API_KEY</code> <em>(facultatif)</em></td><td>retrouver l'affiche, le résumé et la distribution d'un film ou d'une série</td><td>compte gratuit sur <code>themoviedb.org</code>, puis <code>export TMDB_API_KEY=…</code></td></tr>
+    <tr><td>le jeton WebDAV de votre compte</td><td>écrire dans <strong>votre</strong> espace, et nulle part ailleurs</td><td>dans l'application : <em>Moi › Appareils › Accès complet (WebDAV) › 👁 Afficher</em></td></tr>
+  </table>
+  <p>Sans clé TMDB, le dépôt marche quand même : vous donnez le titre et l'année vous-même.</p>
+
+  <h2 id="installer">Installer et brancher son compte</h2>
+  <ol class="steps">
+    <li><strong>Installer</strong> le plugin (voir <a href="./">la page des plugins</a>) :
+<pre><code>~/.zen/astroportd-plugins/install-plugins.sh media</code></pre>
+    Le script vérifie les outils et pose la commande <code>media-add</code> dans <code>~/.local/bin</code>. S'il dit « Ajoutez ~/.local/bin à votre PATH », faites-le.</li>
+    <li><strong>Brancher votre compte</strong>, une fois :
+<pre><code>cd ~/.zen/astroportd-plugins/media
+./setup.sh --station https://ma-station.exemple.org --email vous@exemple.org</code></pre>
+    Le jeton est demandé sans s'afficher et écrit dans un fichier lisible par vous seul. Il n'est jamais passé en argument de commande. Plusieurs comptes sont possibles : relancez avec une autre adresse, puis choisissez avec <code>--account</code>.</li>
+    <li><strong>Vérifier</strong> :
+<pre><code>./status.sh</code></pre>
+    Il répond en JSON : <code>"ok": true</code> si tout est en place.</li>
+  </ol>
+  <p>Votre clé de signature (celle de votre compte) est lue sur la machine, dans <code>~/.zen/game/nostr/&lt;votre adresse&gt;/</code>. Elle ne quitte jamais la machine : le plugin signe lui-même ce qu'il publie.</p>
+
+  <h2 id="recettes">Les recettes</h2>
+  <div class="recipe">
+    <h3>Le plus simple : laissez <code>media-add</code> vous poser les questions</h3>
+    <p class="goal">Comme le faisait <code>ajouter_media.sh</code> : tapez <code>media-add</code> tout seul dans un terminal. Chaque question propose une réponse entre crochets, <strong>Entrée</strong> l'accepte, <strong>q</strong> annule.</p>
+<pre><code>$ media-add
+Que déposez-vous ?
+  1) Un film
+  2) Un épisode de série
+  3) Une vidéo (fichier ou adresse web)
+  4) Un morceau de musique
+  5) Un mix de DJ (adresse web : un morceau par entrée de la tracklist)
+Votre choix [1] : 1
+
+Fichier à déposer (glissez-le dans le terminal) : Le.Voyage.2001.mkv
+Titre [Le Voyage] :
+Année de sortie [2001] :
+
+Plusieurs pistes audio ont été trouvées (la française est choisie par défaut).
+Quelle bande sonore garder en premier ?
+  1) eng · aac · 1 canaux
+  2) fra · aac · 1 canaux
+Votre choix [2] :
+
+Qui pourra le voir ?
+  1) Vous seul
+  2) Vos amis proches (votre cercle N¹ : ils sont prévenus et peuvent le lire)
+Votre choix [1] : 2
+
+Récapitulatif : media-add Le.Voyage.2001.mkv --type film --title 'Le Voyage' --year 2001 --level circle
+Lancer le dépôt ? (O/n) :</code></pre>
+    <ul>
+      <li>Le <strong>titre</strong>, l'<strong>année</strong>, la <strong>saison</strong> et l'<strong>épisode</strong> sont devinés d'après le nom du fichier (<code>Ma.Serie.S02E10.mkv</code>, <code>1x03</code>…) : vous n'avez qu'à confirmer.</li>
+      <li>Avec une clé TMDB, l'assistant demande aussi l'<strong>adresse ou l'identifiant du film ou de la série</strong> (<code>https://www.themoviedb.org/movie/301528-toy-story-4</code>, ou seulement <code>301528</code>) ; Entrée cherche d'après le titre, <code>n</code> n'utilise pas le catalogue.</li>
+      <li>La première fois, il vous demande d'accepter l'<strong>attestation de copie privée</strong>.</li>
+      <li>Si vous avez plusieurs comptes, il demande lequel.</li>
+      <li>La ligne « Récapitulatif » est la <strong>commande équivalente</strong> : copiez-la pour rejouer ou automatiser le même dépôt, sans questions.</li>
+      <li>Les questions ne sont posées que dans un terminal, quand vous ne donnez ni <code>--type</code> ni <code>--title</code>. Un appel automatique (Firefox, script, cron) n'est jamais interrogé ; <code>-y</code> (ou <code>--yes</code>) coupe aussi les questions.</li>
+    </ul>
+  </div>
+  <p>Les recettes suivantes sont les mêmes dépôts, donnés d'un coup avec leurs options, pour les habitués ou pour automatiser. Chaque recette se lance avec <code>media-add</code>. L'option <code>--level</code> choisit qui voit : <code>private</code> (vous seul, par défaut) ou <code>circle</code> (vos amis proches : les amis réciproques de votre cercle N¹).</p>
+
+  <div class="recipe">
+    <h3>Un film</h3>
+    <p class="goal">Vous avez <code>film.mkv</code> et vous voulez le regarder partout, avec son affiche.</p>
+<pre><code>media-add film.mkv --title "Le Voyage de Chihiro" --year 2001 --level circle</code></pre>
+    <p>Le fichier est converti en H.264/AAC avec la <strong>piste audio française en premier</strong> ; les sous-titres de texte sont extraits en WebVTT (ceux en image, DVD ou PGS, sont ignorés). Un fichier déjà en MP4/H.264/AAC n'est jamais reconverti. Pour déposer tel quel : <code>--no-transcode</code>.</p>
+  </div>
+
+  <div class="recipe">
+    <h3>Un épisode de série</h3>
+    <p class="goal">Vous voulez retrouver vos séries rangées par saison.</p>
+<pre><code>media-add S01E03.mkv --type episode --series "Ma Série" --season 1 --episode 3</code></pre>
+    <p>Chaque épisode se range dans le dossier de sa série et de sa saison. Répétez pour chaque épisode : ils s'assemblent dans l'écran Médiathèque.</p>
+  </div>
+
+  <div class="recipe">
+    <h3>Une vidéo trouvée sur le web</h3>
+    <p class="goal">Garder une vidéo (conférence, tutoriel, concert) chez vous, avec ses sous-titres et sa licence.</p>
+<pre><code>media-add https://www.youtube.com/watch?v=… --type video --level private</code></pre>
+    <p>Les sous-titres et la licence indiquée par la vidéo sont repris. Si YouTube refuse (« confirmez que vous n'êtes pas un robot »), voir <a href="#coince">Quand ça coince</a>.</p>
+  </div>
+
+  <div class="recipe">
+    <h3>Un morceau de musique</h3>
+    <p class="goal">Un titre en mp3, avec sa pochette et ses informations, rangé par artiste et par album.</p>
+<pre><code>media-add https://www.youtube.com/watch?v=… --type music --artist "Artiste"</code></pre>
+  </div>
+
+  <div class="recipe">
+    <h3>Un mix de DJ</h3>
+    <p class="goal">Un long mix, découpé en morceaux que vous pouvez écouter un par un, plus la liste de lecture.</p>
+<pre><code>media-add https://www.youtube.com/watch?v=… --type mix --level circle</code></pre>
+    <p>La liste des morceaux vient des <strong>chapitres</strong> de la vidéo, sinon des <strong>repères de temps</strong> de sa description (<code>00:00</code>, <code>[12:34]</code>…), sinon des lignes « Artiste - Titre ». Chaque morceau est cherché, téléchargé en mp3 et déposé comme un morceau ordinaire, avec sa place dans le mix.</p>
+    <ul>
+      <li><strong>Pas de liste, ou aucun morceau trouvé :</strong> le mix est gardé en entier, dans le dossier <em>Mixes</em> du DJ.</li>
+      <li><strong>Relancer le même lien ne retélécharge rien :</strong> ce qui est déjà là est gardé, et la liste de lecture se complète.</li>
+      <li><strong>Voir la liste détectée sans rien télécharger :</strong> <code>media-add &lt;adresse&gt; --type mix --dry-run /tmp/sortie</code>.</li>
+    </ul>
+  </div>
+
+  <div class="recipe">
+    <h3>Essayer sans rien envoyer</h3>
+    <p class="goal">Voir ce que le plugin ferait, avant de lui confier un gros fichier.</p>
+<pre><code>media-add fichier.mp4 --title "Essai" --level circle --dry-run /tmp/sortie</code></pre>
+    <p>Tout est écrit dans <code>/tmp/sortie</code> (la fiche, les étiquettes de l'événement…), rien n'est envoyé à votre station ni publié.</p>
+  </div>
+
+  <div class="recipe">
+    <h3>Déposer depuis Firefox, en un clic</h3>
+    <p class="goal">Vous regardez une vidéo dans le navigateur et vous voulez la garder.</p>
+    <p>Installez l'extension <a href="https://addons.mozilla.org/firefox/addon/open-with/">Open With</a> et créez une entrée par usage ; l'adresse de la page est ajoutée à la fin de la commande, et aucun mot de passe n'est demandé :</p>
+<pre><code># Vidéo, partagée au cercle N¹
+~/.local/bin/media-add --type video --level circle
+# Un morceau
+~/.local/bin/media-add --type music --level circle
+# Un mix de DJ
+~/.local/bin/media-add --type mix --level circle</code></pre>
+    <p>Ajoutez <code>--cookies-from-browser firefox</code> si votre compte n'a pas de cookie YouTube enregistré.</p>
+  </div>
+
+  <h2 id="resultat">Où ça arrive, et comment le voir</h2>
+  <table>
+    <tr><th>Ce que vous déposez</th><th>Où dans votre espace</th><th>Nom du fichier</th></tr>
+    <tr><td>un film</td><td><code>/Vidéos/Films</code></td><td><code>Titre (année).mp4</code> (sans l'année si elle est inconnue)</td></tr>
+    <tr><td>un épisode</td><td><code>/Vidéos/Séries/&lt;série&gt;/Saison NN</code></td><td><code>&lt;série&gt; S01E02.mp4</code></td></tr>
+    <tr><td>une vidéo hors catalogue</td><td><code>/Vidéos/Autres</code></td><td><code>Titre (année).mp4</code></td></tr>
+    <tr><td>un morceau</td><td><code>/Musique/&lt;artiste&gt;/&lt;album&gt;</code> (<code>Singles</code> sans album)</td><td><code>NN - Titre.mp3</code> (<code>Titre.mp3</code> sans numéro de piste)</td></tr>
+    <tr><td>un morceau d'un mix</td><td><code>/Musique/&lt;DJ&gt;/&lt;mix&gt;</code></td><td><code>NN - Artiste - Titre.mp3</code>, plus <code>&lt;mix&gt;.m3u8</code></td></tr>
+    <tr><td>un mix qu'on ne peut pas découper</td><td><code>/Musique/&lt;DJ&gt;/Mixes</code></td><td><code>&lt;mix&gt;.mp3</code></td></tr>
+  </table>
+  <p>À côté de chaque fichier, le plugin range sa fiche, son affiche ou sa pochette, et ses sous-titres. Ils n'apparaissent pas dans <em>Dossiers</em> ni dans <em>Photos</em> : ils servent à la Médiathèque.</p>
+  <h3>Dans l'application</h3>
+  <ol class="steps">
+    <li>Ouvrez <strong>Fichiers › Médiathèque</strong> : films et vidéos, séries (par saison et épisode), musique (par album ou par mix).</li>
+    <li><strong>Cherchez</strong> par titre, artiste, genre, acteur, réalisateur ou mot-clé, sans souci des accents.</li>
+    <li><strong>▶ Lire</strong> : un film s'ouvre en grand avec ses sous-titres ; un album ou un mix se lit à la suite (<em>Tout lire</em>, <em>Au hasard</em>), dans une barre en bas de l'écran qui continue quand vous changez d'écran.</li>
+    <li><strong>✎ Corriger la fiche</strong> si le catalogue s'est trompé (titre, année, résumé, genres, mots-clés…). Ce que vous ajoutez sert tout de suite à la recherche.</li>
+    <li><strong>Partager avec mes amis</strong> sur la fiche d'un film, d'une série ou d'un album ; décocher retire le partage (les copies déjà faites restent chez vos amis).</li>
+  </ol>
+
+  <h2 id="voit">Qui voit quoi</h2>
+  <table>
+    <tr><th>Option</th><th>Ce qui se passe</th></tr>
+    <tr><td><code>--level private</code> <em>(par défaut)</em></td><td>Vous seul voyez le fichier. Rien n'est publié.</td></tr>
+    <tr><td><code>--level circle</code></td><td>Le fichier est déposé chez vous, et votre cercle d'amis proches (N¹) voit qu'il existe et peut le lire ou en demander une copie. Le plugin signe cette annonce avec votre clé, comme n'importe quel client Nostr.</td></tr>
+    <tr><td><code>--no-event</code></td><td>Écrire le fichier sans rien annoncer, même avec <code>circle</code>.</td></tr>
+  </table>
+  <p>Au premier dépôt, le plugin pose automatiquement, <strong>en local</strong>, une attestation de copie privée (art. L. 122-5 du code de la propriété intellectuelle) : rien n'est publié. Les options <code>--source-kind</code> (<code>disc</code>, <code>purchase</code>, <code>broadcast</code>, <code>web</code>, <code>own</code>) et <code>--rights</code> disent d'où vient l'œuvre et ce que vous avez le droit d'en faire ; <code>own</code> signifie que c'est <strong>votre</strong> création.</p>
+  <div class="note">Ne partagez avec vos amis que ce que vous avez le droit de partager. Le partage <em>public</em> et l'accès payant ne sont pas pris en charge par ce plugin.</div>
+
+  <h2 id="amis">Quand un ami l'a déjà</h2>
+  <p>Pour que les disques ne gonflent pas, le plugin demande d'abord à votre station si <strong>un proche réciproque a déjà partagé cette œuvre</strong> avec son cercle. Il le sait avant de télécharger ou de convertir quoi que ce soit : par l'identifiant de la vidéo dans l'adresse, par l'identifiant TMDB d'un film, ou par la série, la saison et le numéro d'un épisode.</p>
+  <ul>
+    <li>Si un ami l'a : <strong>sa copie vous est envoyée</strong> (le même fichier chiffré, rangé comme chez lui, avec sa fiche) et rien n'est téléchargé ni converti. Le compte rendu dit <code>from_friend</code>.</li>
+    <li>Plusieurs amis l'ont : la copie la plus répandue est choisie.</li>
+    <li>Vous voulez <em>votre</em> version (meilleure qualité, autre montage) : ajoutez <code>--own-copy</code>.</li>
+    <li>Votre station est injoignable ou trop ancienne : le dépôt se fait normalement.</li>
+  </ul>
+
+  <h2 id="coince">Quand ça coince</h2>
+  <table>
+    <tr><th>Ce que vous voyez</th><th>Ce que ça veut dire</th><th>Que faire</th></tr>
+    <tr><td><code>Outils manquants : …</code></td><td><code>ffmpeg</code> ou <code>python3</code> n'est pas installé.</td><td><code>sudo apt install python3 ffmpeg</code>, puis relancer <code>install.sh</code>.</td></tr>
+    <tr><td><code>yt-dlp absent</code></td><td>les adresses web ne sont pas acceptées.</td><td><code>pipx install yt-dlp</code>.</td></tr>
+    <tr><td><code>ffmpeg sans libx264</code></td><td>la conversion H.264 échouera.</td><td>installer un <code>ffmpeg</code> complet, ou déposer avec <code>--no-transcode</code>.</td></tr>
+    <tr><td>YouTube demande de prouver que vous n'êtes pas un robot</td><td>la vidéo demande une session connectée.</td><td><code>--cookies-from-browser firefox</code>, ou déposer le cookie de votre compte (<code>~/.zen/game/nostr/&lt;compte&gt;/.youtube.com.cookie</code>).</td></tr>
+    <tr><td><code>… existe déjà : rien n'a été traité ni envoyé</code></td><td>il est déjà dans votre bibliothèque : le plugin s'arrête avant de convertir ou d'envoyer quoi que ce soit.</td><td>rien à faire ; pour une autre version, changez le titre ou l'année.</td></tr>
+    <tr><td>Fichier trop gros</td><td>plafond de la station : 4 Gio pour un MULTIPASS, 16 Gio pour une ZEN Card ou le Capitaine.</td><td>réduire (<code>ffmpeg</code>) ou demander à votre Capitaine.</td></tr>
+    <tr><td><code>événement 22 non publié : …</code> ou <code>le relai refuse l'événement 22 : …</code></td><td>le fichier est bien écrit chez vous, mais le relai ne répondait pas ou a refusé l'annonce.</td><td>il reste visible pour vous ; la republication de l'annonce seule n'est pas encore possible (il faut supprimer le fichier et recommencer).</td></tr>
+    <tr><td>Un morceau de mix est le mauvais</td><td>le plugin le choisit par les mots qu'il partage avec le titre trouvé : un remix ou une version <em>live</em> peut passer pour l'original.</td><td>supprimer le morceau et le redéposer à la main avec <code>--type music --artist …</code>.</td></tr>
+    <tr><td>Pas de fiche, pas d'affiche</td><td>pas de clé TMDB, ou titre non reconnu.</td><td>définir <code>TMDB_API_KEY</code>, préciser <code>--tmdb-id</code>, ou corriger la fiche dans l'application (<em>✎ Corriger la fiche</em>).</td></tr>
+  </table>
+  <details>
+    <summary>Options utiles en plus</summary>
+    <table>
+      <tr><td><code>--no-catalog</code></td><td>ne pas interroger TMDB</td></tr>
+      <tr><td><code>--tmdb-id</code></td><td>désigner la fiche exacte</td></tr>
+      <tr><td><code>--lang</code></td><td>changer la langue de la fiche</td></tr>
+      <tr><td><code>--audio N</code></td><td>garder la piste audio numéro N (à partir de 1) en premier, au lieu de la française</td></tr>
+      <tr><td><code>--limit N</code></td><td>mix : seulement les N premiers morceaux</td></tr>
+      <tr><td><code>--candidates</code>, <code>--min-match</code></td><td>mix : résultats examinés par morceau (5) et part minimale des mots retrouvés (0,5)</td></tr>
+    </table>
+  </details>
+
+  <h2 id="limites">Limites actuelles</h2>
+  <ul>
+    <li>Pas de reprise d'un dépôt interrompu, ni de republication d'une annonce seule.</li>
+    <li>Un mix n'est pas coupé en place : chaque morceau est téléchargé séparément.</li>
+    <li>Le partage public et l'accès payant ne sont pas pris en charge.</li>
+    <li>Le catalogue TMDB et <code>yt-dlp</code> ne sont testés qu'avec des réponses simulées : signalez ce que vous constatez sur <a href="https://github.com/papiche/astroportd-plugins/issues">le dépôt</a>.</li>
+  </ul>
+
+  <footer>Logiciel libre, licence AGPL-3.0 · <a href="https://github.com/papiche/astroportd-plugins/tree/main/media">Code et référence technique</a> · <a href="./">Tous les plugins</a></footer>
+</main>
+</body>
+</html>

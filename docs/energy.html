@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Plugin energy : mode d'emploi</title>
+<meta name="description" content="Mesurer la consommation électrique et la production solaire de votre station astroportd, les voir dans le tableau de bord et les publier dans la balise de la station.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <nav class="crumb"><a href="https://github.com/papiche/astroportd">astroportd</a> › <a href="./">Plugins</a> › energy</nav>
+  <h1>Savoir ce que coûte votre station</h1>
+  <p class="lead">Le plugin <code>energy</code> mesure ce que la machine <strong>consomme</strong> (watts, kWh du jour et du mois) et, si vous avez des panneaux solaires, ce qu'ils <strong>produisent</strong>. Votre station l'affiche dans son tableau de bord et le publie dans sa balise : la participation aux frais que vous demandez à vos membres s'appuie sur des chiffres mesurés, que chacun peut vérifier.</p>
+
+  <ul class="toc">
+    <li><a href="#interet">Ce que vous y gagnez</a></li>
+    <li><a href="#avant">Avant de commencer</a></li>
+    <li><a href="#consommation">Mesurer la consommation</a></li>
+    <li><a href="#solaire">Ajouter le solaire</a></li>
+    <li><a href="#voir">Où le voir</a></li>
+    <li><a href="#coince">Quand ça coince</a></li>
+    <li><a href="#retirer">Retirer</a></li>
+  </ul>
+
+  <h2 id="interet">Ce que vous y gagnez</h2>
+  <ul>
+    <li><strong>Un chiffre honnête pour la PAF.</strong> « Cette station consomme en moyenne 11 W » est plus convaincant qu'une estimation.</li>
+    <li><strong>Un tableau de bord vivant.</strong> Une carte <em>⚡ Énergie de la station</em> montre la puissance du moment, les kWh du jour et du mois, et la moyenne sur 30 jours.</li>
+    <li><strong>Une station qui se vante honnêtement.</strong> Avec du solaire, l'écran de la constellation dit quelle part de la consommation du mois vos panneaux couvrent.</li>
+    <li><strong>Rien à surveiller.</strong> La collecte tourne toute seule toutes les 5 minutes, sans droits particuliers.</li>
+  </ul>
+
+  <h2 id="avant">Avant de commencer</h2>
+  <table>
+    <tr><th>Il faut</th><th>Pour</th><th>Précisions</th></tr>
+    <tr><td>Linux avec <code>systemd</code> et <code>python3</code></td><td>faire tourner la collecte</td><td>x86_64, aarch64 ou armv7</td></tr>
+    <tr><td><code>sudo</code>, <strong>une seule fois</strong></td><td>installer les capteurs (services système)</td><td>chaque commande est affichée avant d'être lancée</td></tr>
+    <tr><td><strong>PowerJoular</strong></td><td>lire la consommation du processeur (compteurs RAPL) et de la carte graphique</td><td>s'il manque, le script propose de le <strong>compiler</strong> (langage Ada : il installe <code>gnat</code>, <code>gprbuild</code> et <code>git</code>) ; compter quelques minutes</td></tr>
+    <tr><td>Un régulateur <strong>Victron</strong> (SmartSolar…) <em>(solaire seulement)</em></td><td>lire la production par Bluetooth</td><td>l'application <em>VictronConnect</em> pour récupérer sa clé</td></tr>
+  </table>
+
+  <h2 id="consommation">Mesurer la consommation</h2>
+  <ol class="steps">
+    <li><strong>Installer</strong> (depuis le dossier cloné, ou avec le script de la <a href="./">page des plugins</a>) :
+<pre><code>~/.zen/astroportd-plugins/install-plugins.sh energy</code></pre>
+    ou, à la main : <code>cd astroportd-plugins/energy &amp;&amp; ./install.sh</code>. Le script répond oui/non à « compiler PowerJoular ? » (Entrée = oui), puis installe le service qui écrit une mesure par seconde, et le <strong>collecteur</strong> qui la résume toutes les 5 minutes. <code>--yes</code> répond oui à tout.</li>
+    <li><strong>Laisser la collecte continuer quand personne n'est connecté :</strong>
+<pre><code>loginctl enable-linger "$USER"</code></pre></li>
+    <li><strong>Vérifier</strong> :
+<pre><code>./status.sh</code></pre>
+    La réponse est en JSON. Regardez <code>consumption</code> (<code>installed</code> et <code>active</code> à <code>true</code>), <code>collector.active</code> (le minuteur) et <code>data</code> : <code>fresh: true</code> veut dire que les mesures sont à jour. Si <code>data.error</code> dit <code>"pas encore de collecte"</code>, le collecteur n'a pas encore tourné : attendez 5 minutes, ou forcez une collecte avec <code>./setup.sh collect</code>.</li>
+  </ol>
+  <p>Vous venez d'<strong>Astroport.ONE</strong> ? Les services gardent leur nom, et le premier passage du collecteur <strong>reprend votre historique</strong> (<code>~/.zen/game/power_history.json</code>). Pour le reprendre à nouveau : <code>./setup.sh import</code>.</p>
+
+  <h2 id="solaire">Ajouter le solaire</h2>
+  <ol class="steps">
+    <li><strong>Installer la lecture Victron :</strong>
+<pre><code>./install.sh --solar</code></pre>
+    Elle installe le Bluetooth (<code>BlueZ</code>), un environnement Python pour le moniteur et le service <code>victron-mppt-monitor</code>.</li>
+    <li><strong>Trouver le régulateur et enregistrer sa clé :</strong>
+<pre><code>./setup.sh victron</code></pre>
+    Le script cherche les régulateurs à portée pendant 20 secondes (Bluetooth), puis vous demande, pour chacun : son <strong>adresse MAC</strong>, un <strong>nom</strong> (« MPPT Toit ») et sa <strong>clé Instant Readout</strong> (32 caractères hexadécimaux). Cette clé se lit dans <em>VictronConnect › Réglages › Infos produit › Instant Readout › Afficher</em>. Une adresse ou une clé invalide est ignorée ; Entrée vide termine la saisie.</li>
+    <li><strong>Plusieurs régulateurs ?</strong> Leurs productions <strong>s'additionnent</strong>.</li>
+  </ol>
+
+  <h2 id="voir">Où le voir</h2>
+  <ul>
+    <li><strong>Ma station › Santé › État</strong> : la carte <em>⚡ Énergie de la station</em>. Elle montre 🔌 la puissance en watts, les kWh du jour et du mois et la moyenne sur 30 jours, et, avec du solaire, ☀️ la production en watts, les Wh du jour et la tension de la batterie 🔋. Tant que le plugin n'est pas installé, la carte n'apparaît pas ; si les mesures s'arrêtent, elle dit depuis quand.</li>
+    <li><strong>La balise publique de la station</strong> porte les mêmes chiffres, pour que la PAF reste juste et vérifiable.</li>
+    <li><strong>La constellation</strong> dit, avec du solaire, quelle part de la consommation du mois est couverte, et félicite la station dont la production dépasse la consommation.</li>
+    <li><strong>Ma station › Santé › Détails techniques</strong> liste les plugins installés et leur état.</li>
+  </ul>
+  <p>Le plugin écrit un fichier, <code>~/.zen/astroportd/plugins/energy/energy.json</code> ; la station le lit et le date. Un fichier absent veut dire « plugin non installé » ; illisible ou vieux de plus d'une heure, il est ignoré, et le tableau de bord dit pourquoi.</p>
+
+  <h2 id="coince">Quand ça coince</h2>
+  <table>
+    <tr><th>Ce que vous voyez</th><th>Ce que ça veut dire</th><th>Que faire</th></tr>
+    <tr><td>Pas de carte « Énergie » dans le tableau de bord</td><td>le fichier de mesures n'existe pas ou est invalide.</td><td><code>./status.sh</code> : regardez <code>data.error</code>. Après l'installation, <code>./setup.sh collect</code> lance une collecte tout de suite.</td></tr>
+    <tr><td>« mesures arrêtées depuis … »</td><td>le fichier a plus d'une heure : la collecte ne tourne plus.</td><td><code>systemctl --user status energy-collect.timer</code> ; sans <code>loginctl enable-linger</code>, elle s'arrête à la déconnexion.</td></tr>
+    <tr><td><code>consumption.active: false</code></td><td>le service PowerJoular ne tourne pas.</td><td><code>sudo systemctl restart powerjoular</code>, puis <code>./status.sh</code>.</td></tr>
+    <tr><td>La compilation de PowerJoular échoue</td><td>un outil Ada manque ou le gestionnaire de paquets n'est pas reconnu.</td><td>installez <code>gnat</code> et <code>gprbuild</code> avec votre gestionnaire de paquets, puis relancez <code>./install.sh</code> (on peut le relancer sans risque).</td></tr>
+    <tr><td><code>aucun régulateur saisi : rien n'a changé</code></td><td>aucune adresse valide n'a été donnée.</td><td>relancez <code>./setup.sh victron</code>, rapprochez-vous du régulateur et vérifiez l'adresse (<code>AA:BB:CC:DD:EE:FF</code>) et la clé (32 caractères).</td></tr>
+    <tr><td>Un jour de production semble incomplet</td><td>le collecteur ne remplace jamais un jour connu sur plus d'heures par une mesure partielle.</td><td>rien à faire : le chiffre le plus complet gagne.</td></tr>
+  </table>
+  <details>
+    <summary>Ce qui change par rapport à Astroport.ONE</summary>
+    <ul>
+      <li>Le CSV de PowerJoular est ramené aux dernières 24 h chaque jour, sans le <code>sudo</code> de 20h12 (il grossissait sinon d'environ 7,5 Mo par jour).</li>
+      <li>Le « jour » est le <strong>jour calendaire</strong> (avant : les 24 h précédant 20h12).</li>
+      <li>Plusieurs régulateurs Victron <strong>s'additionnent</strong> (avant : la plus grande valeur).</li>
+      <li>Chaque mesure ne compte qu'une fois, même quand PowerJoular réécrit son fichier en redémarrant.</li>
+    </ul>
+  </details>
+
+  <h2 id="retirer">Retirer</h2>
+<pre><code>./uninstall.sh           # garde l'historique, le CSV et les clés Victron
+./uninstall.sh --purge   # retire tout</code></pre>
+
+  <footer>Logiciel libre, licence AGPL-3.0 · <a href="https://github.com/papiche/astroportd-plugins/tree/main/energy">Code et référence technique</a> · <a href="./">Tous les plugins</a></footer>
+</main>
+</body>
+</html>

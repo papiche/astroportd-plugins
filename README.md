@@ -2,6 +2,8 @@
 
 Plugins **système** pour [astroportd](https://github.com/papiche/astroportd), la station UPlanet en un seul binaire.
 
+**Présentation, avec ce que chaque plugin vous apporte : <https://papiche.github.io/astroportd-plugins/>** (source : [`docs/index.html`](docs/index.html)).
+
 Un plugin système fait tourner sur la machine ce que la station ne fait pas elle-même, parce qu'il faut des droits
 qu'elle n'a pas (root, Bluetooth, matériel) ou des outils lourds, et **prépare des données** que la station lit.
 

@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Plugin dnslink : mode d'emploi</title>
+<meta name="description" content="Donner une adresse lisible (mon-site.votre-domaine.fr) à un site IPFS, à votre station ou à un membre, avec les identifiants OVH de votre coopérative.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <nav class="crumb"><a href="https://github.com/papiche/astroportd">astroportd</a> › <a href="./">Plugins</a> › dnslink</nav>
+  <h1>Une adresse lisible pour vos sites</h1>
+  <p class="lead">Un site publié sur IPFS a une adresse illisible (<code>/ipfs/bafy…</code>). Le plugin <code>dnslink</code> lui donne un <strong>vrai nom</strong>, comme <code>coracle.votre-domaine.fr</code>, en écrivant l'enregistrement DNS qui y mène, chez OVH. Une seule commande, <code>ovh-me</code>, pour tous vos projets.</p>
+
+  <ul class="toc">
+    <li><a href="#interet">Ce que vous y gagnez</a></li>
+    <li><a href="#avant">Avant de commencer</a></li>
+    <li><a href="#cle">1. Créer la clé OVH</a></li>
+    <li><a href="#saisir">2. La donner à votre coopérative</a></li>
+    <li><a href="#installer">3. Installer le plugin</a></li>
+    <li><a href="#publier">4. Publier un nom</a></li>
+    <li><a href="#coince">Quand ça coince</a></li>
+  </ul>
+
+  <h2 id="interet">Ce que vous y gagnez</h2>
+  <ul>
+    <li><strong>Des adresses que l'on peut dire et retenir</strong> : <code>mon-site.votre-domaine.fr</code> au lieu d'un long identifiant.</li>
+    <li><strong>Un site qui change sans changer d'adresse.</strong> Vous republiez le site, vous mettez à jour le nom (<code>upsert</code>) : les liens déjà donnés continuent de marcher.</li>
+    <li><strong>Des secrets qui ne traînent pas.</strong> Les identifiants OVH ne sont dans aucun fichier du plugin : ils sont chiffrés dans la configuration de votre coopérative, que votre station relaie.</li>
+    <li><strong>Un seul outil pour tous vos projets.</strong> Vos autres sites l'appellent au lieu d'en garder une copie.</li>
+  </ul>
+  <p>La station elle-même publie déjà une adresse pour chaque station et chaque MULTIPASS de la coopérative ; ce plugin sert à publier <strong>vos propres noms</strong> (vos sites, vos applications).</p>
+
+  <h2 id="avant">Avant de commencer</h2>
+  <table>
+    <tr><th>Il faut</th><th>Précisions</th></tr>
+    <tr><td>Un <strong>nom de domaine dont la zone DNS est chez OVH</strong></td><td>par exemple <code>copylaradio.com</code>, tel qu'il apparaît dans <em>Noms de domaine</em> du Manager OVH</td></tr>
+    <tr><td>Une <strong>constellation ẐEN</strong> (avec <code>swarm.key</code>) pour y mettre de vraies clés</td><td>en <strong>ORIGIN</strong>, n'importe qui peut déchiffrer la configuration : n'y mettez pas de vraie clé</td></tr>
+    <tr><td>La station en marche, et <code>python3</code></td><td>pour une machine avec plusieurs plans, <code>astroportd planes</code> doit tourner</td></tr>
+    <tr><td>Le dépôt <code>astroportd-plugins</code> <strong>cloné en entier</strong></td><td>le plugin réutilise le client de <code>media</code> ; une copie du seul dossier <code>dnslink</code> ne suffit pas</td></tr>
+  </table>
+
+  <h2 id="cle">1. Créer la clé OVH</h2>
+  <ol class="steps">
+    <li>Ouvrez <a href="https://eu.api.ovh.com/createToken/">eu.api.ovh.com/createToken</a> et connectez-vous avec le compte OVH qui gère le domaine.</li>
+    <li>Nom de l'application : <code>uplanet-dnslink</code> (ou ce que vous voulez) ; validité : <strong>Unlimited</strong> ; droits :
+<pre><code>GET  /domain/zone/*
+POST /domain/zone/*
+PUT  /domain/zone/*</code></pre></li>
+    <li>OVH affiche <strong>une seule fois</strong> trois valeurs : <em>Application Key</em>, <em>Application Secret</em>, <em>Consumer Key</em>. <strong>Copiez-les tout de suite.</strong> Clé perdue : OVH ne la redonne pas, créez-en une nouvelle et supprimez l'ancienne (Manager OVH › votre compte › <em>Gestion des API</em>).</li>
+  </ol>
+
+  <h2 id="saisir">2. La donner à votre coopérative</h2>
+  <ol class="steps">
+    <li>Dans l'application, ouvrez <strong>Ma station › Économie › Régie</strong> : c'est l'écran <em>Configuration coopérative</em>.</li>
+    <li>Dans le bloc du <strong>domaine de la coopérative</strong>, remplissez : <code>OVH_ZONE</code> (votre domaine), <code>OVH_APP_KEY</code>, <code>OVH_APP_SECRET</code> et <code>OVH_CONSUMER_KEY</code>.</li>
+    <li>Touchez <strong>Tester la connexion OVH</strong> (c'est un essai en lecture seule), puis enregistrez.</li>
+  </ol>
+  <p>Les champs qui contiennent <code>KEY</code>, <code>SECRET</code>… sont <strong>chiffrés avant publication</strong> et ne sont plus jamais affichés : l'écran dit seulement « renseigné ». Une configuration coopérative vaut pour <strong>toute la constellation</strong>.</p>
+
+  <h2 id="installer">3. Installer le plugin</h2>
+<pre><code>~/.zen/astroportd-plugins/install-plugins.sh dnslink
+ovh-me coops</code></pre>
+  <p>Le plugin n'a besoin d'aucun droit particulier et ne s'installe pas dans le système : il pose seulement la commande <code>ovh-me</code> dans <code>~/.local/bin</code> (ajoutez ce dossier à votre <code>PATH</code> si le script le demande).</p>
+  <p><code>ovh-me coops</code> liste les coopératives de la station et dit, pour chacune, si ses paramètres OVH sont là. Vous devez voir une ligne <code>nom-de-la-coopérative  zone votre-domaine.fr</code>. Si elle dit <em>paramètres OVH absents</em>, revenez à l'étape 2.</p>
+
+  <h2 id="publier">4. Publier un nom</h2>
+  <p>Le nom est le premier mot de l'adresse ; la zone est celle de votre coopérative.</p>
+<pre><code># Votre site IPFS (son CID) devient coracle.votre-domaine.fr
+ovh-me upsert coracle bafybei…
+
+# Plusieurs coopératives : dites laquelle
+ovh-me --coop copylaradio upsert coracle &lt;CID&gt;
+
+# Voir, lire, supprimer
+ovh-me list
+ovh-me get coracle
+ovh-me delete coracle</code></pre>
+  <table>
+    <tr><th>Commande</th><th>Effet</th></tr>
+    <tr><td><code>upsert &lt;nom&gt; &lt;cible&gt;</code></td><td>crée le nom, ou le met à jour s'il existe : <strong>le plus pratique</strong></td></tr>
+    <tr><td><code>create</code> / <code>update</code></td><td>seulement créer, ou seulement mettre à jour</td></tr>
+    <tr><td><code>list [zone]</code> · <code>get &lt;nom&gt;</code></td><td>lire ce qui existe</td></tr>
+    <tr><td><code>delete &lt;nom&gt;</code></td><td>supprimer</td></tr>
+    <tr><td><code>coops</code></td><td>les coopératives de la station et l'état de leurs paramètres OVH</td></tr>
+  </table>
+  <p><strong>La cible</strong> se reconnaît toute seule : un nom IPNS <code>k51…</code> devient <code>/ipns/…</code> ; un CID <code>Qm…</code> ou <code>bafy…</code> devient <code>/ipfs/…</code> ; <code>/ipns/…</code>, <code>/ipfs/…</code> et <code>dnslink=…</code> sont pris tels quels. Le TTL est 0 : un changement se voit tout de suite, au rythme du cache des résolveurs.</p>
+  <p><strong>Quelle coopérative ?</strong> <code>--coop NOM</code> d'abord, sinon la variable <code>OVH_COOP</code>, sinon l'unique plan de la station, sinon un menu dans un terminal. Sans terminal (un script), le plugin s'arrête avec la liste des choix plutôt que d'attendre en silence.</p>
+  <p>Chaque publication est notée, <strong>sans aucun secret</strong>, dans <code>~/.zen/astroportd/plugins/dnslink/journal.jsonl</code>.</p>
+
+  <h2 id="coince">Quand ça coince</h2>
+  <table>
+    <tr><th>Ce que vous voyez</th><th>Ce que ça veut dire</th><th>Que faire</th></tr>
+    <tr><td><code>paramètres OVH absents (Ma station › Économie › Régie, Configuration coopérative)</code></td><td>la coopérative n'a pas de clé OVH enregistrée.</td><td>étape 2 ; vérifiez le <code>OVH_ZONE</code> et les trois clés.</td></tr>
+    <tr><td><code>OVH_APP_KEY / OVH_APP_SECRET / OVH_CONSUMER_KEY absents de sa configuration</code></td><td>il manque au moins une des trois clés.</td><td>complétez-les dans l'écran, puis relancez.</td></tr>
+    <tr><td>La coopérative est dite « injoignable »</td><td>le démon du plan est arrêté.</td><td><code>astroportd planes</code> (ou démarrez le service de la station).</td></tr>
+    <tr><td><code>media/bin/nostr_lite.py introuvable : clonez le dépôt astroportd-plugins en entier</code></td><td>l'installation a été faite depuis le seul dossier <code>dnslink</code>.</td><td>clonez le dépôt en entier : <code>git clone https://github.com/papiche/astroportd-plugins</code>.</td></tr>
+    <tr><td>OVH refuse (droits)</td><td>la clé n'a pas les trois droits sur <code>/domain/zone/*</code>.</td><td>recréez la clé (étape 1) et remplacez-la dans l'écran.</td></tr>
+    <tr><td>Une erreur au choix de la coopérative, sans terminal</td><td>plusieurs plans et aucune indication.</td><td><code>--coop NOM</code> ou <code>OVH_COOP=NOM</code>.</td></tr>
+  </table>
+  <details>
+    <summary>Comment les identifiants sont protégés</summary>
+    <p>Pour chaque plan de la station, le plugin déduit le nom de l'UPlanet, en tire la clé publique de la coopérative, demande l'événement de configuration au relai du plan, <strong>vérifie sa signature</strong> et que son auteur est bien cette clé, puis <strong>déchiffre les secrets en mémoire</strong>. Ils ne sont jamais passés en argument de commande. Les variables d'environnement <code>OVH_APP_KEY</code>, <code>OVH_APP_SECRET</code>, <code>OVH_CONSUMER_KEY</code> et <code>OVH_ZONE</code>, si vous les posez, <strong>priment</strong>.</p>
+  </details>
+
+  <footer>Logiciel libre, licence AGPL-3.0 · <a href="https://github.com/papiche/astroportd-plugins/tree/main/dnslink">Code et référence technique</a> · <a href="./">Tous les plugins</a></footer>
+</main>
+</body>
+</html>

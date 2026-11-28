@@ -7,7 +7,7 @@ Publie un nom DNSLink (`_dnslink.<nom>.<zone>`) chez OVH pour un site IPFS, une 
 
 Dans NOSTR, jamais dans un fichier local : la configuration de chaque coopérative (kind 30800, `d=cooperative-config`) porte
 `OVH_APP_KEY`, `OVH_APP_SECRET`, `OVH_CONSUMER_KEY` et `OVH_ZONE`. Ils se renseignent dans l'interface d'astroportd
-(Options › « DNSLink OVH »). Le plugin, pour chaque plan de `planes.json` (une coopérative = un plan) :
+(Ma station › Économie › Régie, *Configuration coopérative*, section *Domaine de la coopérative*). Le plugin, pour chaque plan de `planes.json` (une coopérative = un plan) :
 
 1. déduit le nom de l'UPlanet (64 zéros pour ORIGIN, dernière ligne de `swarm.key` sinon) ;
 2. en dérive la clé publique coopérative (scrypt Duniter de `<UPLANETNAME>.G1` → sha256 → secp256k1) ;

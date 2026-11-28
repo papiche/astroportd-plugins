@@ -33,9 +33,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import djmix  # noqa: E402
+import media_wizard as wizard  # noqa: E402
 import nostr_lite as nl  # noqa: E402
 
-VERSION = "0.3.0"
+VERSION = "0.4.0"
 STATION_HOME = Path(os.environ.get("ASTROPORTD_HOME", Path.home() / ".zen" / "astroportd"))
 CONFIG = STATION_HOME / "plugins" / "media" / "config.json"
 JOURNAL = STATION_HOME / "plugins" / "media" / "journal.jsonl"
@@ -700,6 +701,8 @@ def parser():
     p.add_argument("--source-kind", choices=["disc", "purchase", "broadcast", "web", "own", "other"], help="origine (défaut : web pour une adresse, other sinon)")
     p.add_argument("--rights", choices=["private_copy", "free_licence", "public_domain", "owner", "licensed"], help="droits (défaut selon l'origine)")
     p.add_argument("--no-transcode", action="store_true", help="déposer tel quel, sans réencodage H.264/AAC")
+    p.add_argument("--audio", type=int, metavar="N", help="numéro (à partir de 1) de la piste audio à mettre en premier (défaut : la française)")
+    p.add_argument("-y", "--yes", action="store_true", help="ne pas poser de questions, même lancé dans un terminal (sans option, media-add les pose, comme ajouter_media.sh)")
     p.add_argument("--account", help="compte (e-mail) du membre ; défaut : le seul de la configuration")
     p.add_argument("--dry-run", metavar="DOSSIER", help="écrire fichiers, fiche et événement dans ce dossier, sans rien envoyer")
     p.add_argument("--no-event", action="store_true", help="déposer sans publier d'événement vidéo")
@@ -808,12 +811,19 @@ def prepare(args, work, get=None, exists=None, friend=None):
         raise Refused(f"{folder}/{stem}.{ext} existe déjà : rien n'a été traité ni envoyé")
     if kind != "music" and not args.no_transcode:
         reasons, french = plan_transcode(probe, ext)
+        n_audio = sum(1 for s in probe.get("streams", []) if s.get("codec_type") == "audio")
+        if getattr(args, "audio", None):
+            if not 1 <= args.audio <= n_audio:
+                raise Refused(f"--audio {args.audio} : le fichier a {n_audio} piste(s) audio")
+            if args.audio - 1 != french:
+                french = args.audio - 1
+                reasons = reasons + [f"piste audio {args.audio} en premier"]
         if exists and exists(folder, f"{stem}.{'mp4' if reasons else ext}"):
             raise Refused(f"{folder}/{stem}.{'mp4' if reasons else ext} existe déjà : rien n'a été traité ni envoyé")
         if reasons:
             say(f"réencodage H.264/AAC ({', '.join(reasons)})…")
             upload = work / f"{stem}.mp4"
-            run(ffmpeg_args(media, upload, french, sum(1 for s in probe.get("streams", []) if s.get("codec_type") == "audio")), 4 * 3600)
+            run(ffmpeg_args(media, upload, french, n_audio), 4 * 3600)
             probe, ext, transcoded = ffprobe(upload), "mp4", True
     final_name = f"{stem}.{ext}"
     staged = work / "out"
@@ -1094,6 +1104,13 @@ def add_mix(args, work, cfg, email, dav):
     return report
 
 
+def ask_questions(args):
+    """Sans option (ni --yes), dans un terminal : on pose les questions, comme ajouter_media.sh. Les appels automatiques
+    (Open With de Firefox, scripts, cron) n'ont pas de terminal ou donnent leurs options : ils ne sont jamais interrogés."""
+    return (not args.yes and not args.attest and args.type is None and args.title is None
+            and sys.stdin.isatty() and sys.stdout.isatty())
+
+
 def main(argv=None):
     args = parser().parse_args(argv)
     work = Path(tempfile.mkdtemp(prefix="media-add-"))
@@ -1104,8 +1121,23 @@ def main(argv=None):
             attest(cfg, email)
             print(json.dumps({"attested": email}, ensure_ascii=False))
             return 0
+        if ask_questions(args):
+            try:
+                cfg0 = {} if args.dry_run else load_config()
+                accounts = list(cfg0.get("accounts") or {})
+
+                def consent():
+                    who = args.account or (accounts[0] if len(accounts) == 1 else None)
+                    return CONSENT_TEXT if who and not (account_dir(cfg0, who) / "legal").is_file() else None
+
+                wizard.run(args, accounts=accounts, consent_needed=None if args.dry_run else consent,
+                           tmdb_available=bool(os.environ.get("TMDB_API_KEY")))
+            except wizard.Abort:
+                say("\nAnnulé : rien n'a été déposé.")
+                return 1
+            print(file=sys.stderr)
         if not args.source:
-            raise Refused("indiquez un fichier ou une adresse web (ou --attest)")
+            raise Refused("indiquez un fichier ou une adresse web (ou --attest) ; lancé seul dans un terminal, media-add pose les questions")
         cfg = {} if args.dry_run else load_config()
         email = token = None
         if not args.dry_run:

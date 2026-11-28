@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Plugins d'astroportd</title>
+<meta name="description" content="Ce que votre station astroportd ne fait pas seule : films et musiques, énergie solaire, DNSLink. Ce que chaque plugin vous apporte et comment l'installer.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <p><a href="https://github.com/papiche/astroportd">astroportd</a> › Plugins</p>
+  <h1>Ce que votre station ne fait pas toute seule</h1>
+  <p class="lead">Votre station astroportd héberge les fichiers, les photos, les messages et les Ẑen de vos proches. Quand il faut un outil lourd (conversion vidéo), un capteur (électricité, soleil) ou un droit particulier (publier un nom de domaine), un <strong>plugin</strong> s'en charge, et la station ne lit que le résultat.</p>
+
+  <h2>Les plugins</h2>
+  <div class="grid">
+    <article class="card">
+      <span class="tag">media</span>
+      <h3>Une vidéothèque et une discothèque à vous</h3>
+      <p class="why">Vos films, séries, vidéos et musiques, rangés dans votre espace, avec affiche, sous-titres et fiche ; les mixes de DJ découpés morceau par morceau.</p>
+      <p>Donnez un fichier ou une adresse YouTube : le plugin le convertit au bon format, retrouve sa fiche, et le dépose chez vous. Choisissez qui le voit : vous seul, ou vos amis. Si un ami a déjà la même œuvre, la station prend sa copie au lieu de la télécharger une seconde fois.</p>
+      <pre><code>media-add film.mkv --title "Le Voyage de Chihiro" \
+  --year 2001 --level circle</code></pre>
+      <p><a href="media.html">Le mode d'emploi complet de <code>media</code> →</a></p>
+    </article>
+    <article class="card">
+      <span class="tag">energy</span>
+      <h3>Savoir ce que coûte votre station</h3>
+      <p class="why">La consommation électrique et la production solaire, affichées dans le tableau de bord et dans la balise publique de la station.</p>
+      <p>La participation aux frais que vous demandez à vos membres s'appuie sur des chiffres mesurés, et chacun peut les vérifier. Compatible PowerJoular (processeur, carte graphique) et régulateurs solaires Victron.</p>
+      <pre><code>./install.sh --solar
+./setup.sh victron</code></pre>
+      <p><a href="energy.html">Le mode d'emploi complet de <code>energy</code> →</a></p>
+    </article>
+    <article class="card">
+      <span class="tag">dnslink</span>
+      <h3>Une adresse lisible pour vos sites</h3>
+      <p class="why">Publier un nom DNSLink (chez OVH) qui mène à un site IPFS, à votre station ou à un membre.</p>
+      <p>Les identifiants OVH ne sont dans aucun fichier : ils sont chiffrés dans la configuration de votre coopérative et saisis une seule fois dans l'interface (<em>Ma station › Économie › Régie</em>). Une commande, <code>ovh-me upsert coracle &lt;CID&gt;</code>, et le nom pointe vers la nouvelle version du site.</p>
+      <p><a href="dnslink.html">Le mode d'emploi complet de <code>dnslink</code> →</a></p>
+    </article>
+    <article class="card">
+      <span class="tag opt">corpus · facultatif</span>
+      <h3>Essayer la recherche sur un jeu d'essai</h3>
+      <p class="why">Des photos libres, des visages, des textes à lire et des vidéos, déposés dans l'espace du Capitaine, pour vérifier que votre station reconnaît et retrouve bien.</p>
+      <p>Il ne s'installe que si vous le demandez par son nom.</p>
+      <pre><code>./install-plugins.sh corpus</code></pre>
+    </article>
+  </div>
+
+  <h2>Installer en trois gestes</h2>
+  <p>Il faut une station astroportd installée et un terminal sur la machine. Un plugin peut demander <code>sudo</code> <strong>une seule fois</strong> : chaque commande est affichée avant d'être lancée.</p>
+  <ol class="steps">
+    <li><strong>Voir ce qui existe</strong>, sans rien installer :
+<pre><code>curl -fsSL https://raw.githubusercontent.com/papiche/astroportd-plugins/main/install-plugins.sh | bash -s -- --list</code></pre></li>
+    <li><strong>Installer</strong> ceux que vous voulez, en les nommant :
+<pre><code>~/.zen/astroportd-plugins/install-plugins.sh media energy</code></pre></li>
+    <li><strong>Vérifier et tenir à jour</strong> :
+<pre><code>~/.zen/astroportd-plugins/install-plugins.sh --status
+~/.zen/astroportd-plugins/install-plugins.sh --update</code></pre>
+    La mise à jour de la station lance déjà <code>--update</code> pour vous.</li>
+  </ol>
+  <p>Chaque plugin a son mode d'emploi complet : <a href="media.html"><code>media</code></a>, <a href="energy.html"><code>energy</code></a>, <a href="dnslink.html"><code>dnslink</code></a> (étapes, où voir le résultat, que faire quand ça coince). Pas à pas avec explications, côté Capitaine : <a href="https://papiche.github.io/astroportd/PAS_A_PAS.html#m20">mode d'emploi « Ajouter des plugins »</a>.</p>
+
+  <h2>Pourquoi vous pouvez leur faire confiance</h2>
+  <div class="note">La station <strong>n'exécute jamais</strong> le code d'un plugin. Le plugin écrit un fichier, dans un format décrit et vérifié ; la station le lit, le valide, regarde sa date, et l'ignore s'il ne respecte pas le contrat. Au pire, un plugin cassé donne de mauvais chiffres, que la station écarte.</div>
+  <p>Ce qui demande l'administrateur se fait une fois, à l'installation. Ce qui tourne en continu tourne sans droits particuliers. Les formats sont publiés : un schéma JSON par format et <a href="https://github.com/papiche/astroportd-plugins/blob/main/contracts/openapi.yaml">une description OpenAPI</a>.</p>
+
+  <h2>Publier le vôtre</h2>
+  <p>Vous avez un capteur, un outil, un service que votre station devrait savoir lire ? Un plugin est un dossier :</p>
+  <table>
+    <tr><th>Fichier</th><th>Rôle</th></tr>
+    <tr><td><code>plugin.toml</code></td><td>nom, version, description, format produit (<code>produces</code>), fichier de données, fréquence</td></tr>
+    <tr><td><code>install.sh</code></td><td>installe et démarre ; relancé, il met à jour</td></tr>
+    <tr><td><code>setup.sh</code></td><td>réglages après l'installation</td></tr>
+    <tr><td><code>uninstall.sh</code></td><td>retire ce qui a été posé ; les données restent sauf <code>--purge</code></td></tr>
+    <tr><td><code>status.sh</code></td><td>l'état en JSON sur la sortie standard</td></tr>
+    <tr><td><code>contracts/&lt;format&gt;.schema.json</code></td><td>le schéma du fichier que votre plugin écrit, et ses tests</td></tr>
+  </table>
+  <ol class="steps">
+    <li>Copiez un plugin existant (<a href="https://github.com/papiche/astroportd-plugins/tree/main/energy"><code>energy</code></a> est le plus court) et changez son nom.</li>
+    <li>Décrivez le format que vous produisez dans <code>contracts/</code>, et testez la sortie de votre plugin contre ce schéma.</li>
+    <li>Ouvrez une <em>pull request</em> sur <a href="https://github.com/papiche/astroportd-plugins">le dépôt</a> : l'intégration continue vérifie les schémas, les manifestes et les sorties. Une fois fusionné, votre plugin apparaît dans <code>install-plugins.sh --list</code> avec la mention <em>NOUVEAU</em>.</li>
+  </ol>
+  <p>Les autres extensions d'astroportd restent dans <a href="https://github.com/papiche/astroportd">son dépôt</a> : les modules WebAssembly (calcul pur, sans fichier ni réseau) et les agents MCP (actions faites pour un membre, avec son accord).</p>
+
+  <footer>Logiciel libre, licence AGPL-3.0 · <a href="https://github.com/papiche/astroportd-plugins">Code source</a> · <a href="https://papiche.github.io/astroportd/">astroportd</a></footer>
+</main>
+</body>
+</html>

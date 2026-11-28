@@ -1,6 +1,6 @@
 # Manifeste d'un plugin système d'astroportd (lu par la station : écran « Plugins »).
 name = "media"
-version = "0.3.0"
+version = "0.4.0"
 description = "Acquisition et préparation des films, séries, vidéos, musiques et mix de DJ (ffprobe, ffmpeg, yt-dlp, catalogue TMDB), déposés dans l'uCloud du membre avec leur fiche"
 # Contrat de données écrit dans l'uCloud du membre (contracts/media-v1.schema.json) : une fiche `<nom>.media.json` par fichier.
 # Ce plugin n'écrit rien pour la station : il écrit par WebDAV avec le jeton du membre et publie sur le relai (voir README).

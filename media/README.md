@@ -43,7 +43,14 @@ cd astroportd-plugins/media
 
 ## Utiliser
 
+**Sans option, dans un terminal, `media-add` pose les questions**, comme `ajouter_media.sh` : nature (film, épisode, vidéo, morceau, mix),
+fichier ou adresse, titre et année (devinés d'après le nom du fichier), saison et épisode, artiste et album, identifiant TMDB (avec une
+clé), bande sonore s'il y a plusieurs pistes audio, et qui pourra le voir. Entrée garde la réponse proposée, `q` annule ; la ligne
+« Récapitulatif » est la commande équivalente, à rejouer sans questions. Un appel qui donne `--type` ou `--title`, qui n'a pas de
+terminal (Open With, cron, scripts) ou qui ajoute `-y` n'est jamais interrogé. `--audio N` choisit la piste audio gardée en premier.
+
 ```bash
+media-add                                                                          # les questions
 media-add film.mkv --title "Le Voyage de Chihiro" --year 2001 --level circle      # TMDB si TMDB_API_KEY est défini
 media-add S01E03.mkv --type episode --series "Ma Série" --season 1 --episode 3
 media-add https://www.youtube.com/watch?v=… --type video --level private          # yt-dlp : sous-titres et licence repris
