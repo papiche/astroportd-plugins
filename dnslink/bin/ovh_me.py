@@ -10,11 +10,14 @@ vérifie la signature de l'événement, puis déchiffre les secrets avec le nom 
     ovh_me.py [--coop NOM] list [zone]
     ovh_me.py [--coop NOM] get|delete <sous-domaine> [zone]
     ovh_me.py [--coop NOM] create|update|upsert <sous-domaine> <cible> [zone]
+    ovh_me.py [--coop NOM] host <sous-domaine> [zone]     crée le CNAME <sous-domaine>.<zone> → <zone> s'il manque
 
 Choix de la coopérative : `--coop NOM`, sinon `OVH_COOP`, sinon l'unique plan, sinon un menu (terminal) ou une erreur
 qui liste les choix. Variables d'environnement OVH_APP_KEY/OVH_APP_SECRET/OVH_CONSUMER_KEY/OVH_ZONE : elles priment.
 Cibles : `k51…` → /ipns/, `Qm…`/`bafy…` → /ipfs/, `/ipns/…`, `/ipfs/…` et `dnslink=…` tels quels (TTL 0).
-Les enregistrements sont les mêmes que ceux d'`ovh.me.sh` et de la tâche `dnslink` d'astroportd.
+`host` : un TXT `_dnslink.<nom>` ne rend pas le nom <nom>.<zone> joignable ; sans enregistrement A, AAAA ou CNAME de ce nom
+(et le joker de la zone ne le couvre plus), il faut ce CNAME. Il n'est créé que s'il n'y a aucun de ces trois enregistrements.
+Les enregistrements sont ceux de la tâche `dnslink` d'astroportd.
 """
 import hashlib
 import hmac
@@ -293,6 +296,15 @@ class Ovh:
         ids = self.call("GET", f"/domain/zone/{zone}/record?fieldType=TXT&subDomain={urllib.parse.quote(sub)}")
         return ids[0] if ids else None
 
+    def ensure_host(self, sub, zone):
+        """CNAME <sub>.<zone> → <zone>. Un enregistrement A, AAAA ou CNAME du même nom interdit d'en ajouter un autre."""
+        for t in ("A", "AAAA", "CNAME"):
+            if self.call("GET", f"/domain/zone/{zone}/record?fieldType={t}&subDomain={urllib.parse.quote(sub)}"):
+                return f"déjà déclaré ({t})"
+        self.call("POST", f"/domain/zone/{zone}/record", {"fieldType": "CNAME", "subDomain": sub, "target": f"{zone}.", "ttl": 0})
+        self.refresh(zone)
+        return "créé"
+
     def refresh(self, zone):
         self.call("POST", f"/domain/zone/{zone}/refresh")
 
@@ -348,7 +360,7 @@ def run(argv, query=None, transport=None, out=print):
     if cmd == "coops":
         cmd_coops(planes, query, out)
         return 0
-    arity = {"list": (0, 1), "get": (1, 2), "delete": (1, 2), "create": (2, 3), "update": (2, 3), "upsert": (2, 3)}
+    arity = {"list": (0, 1), "get": (1, 2), "delete": (1, 2), "create": (2, 3), "update": (2, 3), "upsert": (2, 3), "host": (1, 2)}
     if cmd not in arity or not arity[cmd][0] <= len(rest) <= arity[cmd][1]:
         raise Failure(f"usage : ovh_me.py [--coop NOM] list|get|delete|create|update|upsert … (voir --help)")
     plane = choose_plane(planes, coop, query)
@@ -356,7 +368,7 @@ def run(argv, query=None, transport=None, out=print):
     if not settings:
         raise Failure(f"coopérative « {plane['name']} » : OVH_APP_KEY / OVH_APP_SECRET / OVH_CONSUMER_KEY absents de sa configuration (Ma station › Économie › Régie, Configuration coopérative)")
     ovh = Ovh(settings, transport)
-    zone_at = {"list": 0, "get": 1, "delete": 1}.get(cmd, 2)
+    zone_at = {"list": 0, "get": 1, "delete": 1, "host": 1}.get(cmd, 2)
     zone = (rest[zone_at] if len(rest) > zone_at else "") or settings["OVH_ZONE"]
     if cmd == "list":
         out(f"## DNSLink de {zone} (coopérative {plane['name']})")
@@ -364,6 +376,12 @@ def run(argv, query=None, transport=None, out=print):
             r = ovh.call("GET", f"/domain/zone/{zone}/record/{rid}")
             if r and r["subDomain"].startswith("_dnslink"):
                 out(f"  {r['subDomain'] + '.' + zone:<36} {r['target']}  (ttl={r['ttl']})")
+        return 0
+    if cmd == "host":
+        what = ovh.ensure_host(rest[0], zone)
+        out(f"OK : {rest[0]}.{zone} {what}")
+        if what == "créé":
+            journal(plane["name"], {"op": "host", "name": f"{rest[0]}.{zone}"})
         return 0
     sub = norm_sub(rest[0])
     if cmd == "get":

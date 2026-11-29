@@ -130,6 +130,25 @@ class Ovh(unittest.TestCase):
         self.assertIn(("POST", "/domain/zone/z.tld/record", '{"fieldType":"TXT","subDomain":"_dnslink.coracle","target":"dnslink=/ipfs/Qm","ttl":0}'), calls)
         self.assertIn(("PUT", "/domain/zone/z.tld/record/42", '{"target":"dnslink=/ipfs/Qm2"}'), calls)
 
+    def test_host_cree_le_cname_seulement_s_il_manque(self):
+        calls, state = [], {"A": [], "AAAA": [], "CNAME": []}
+
+        def transport(method, url, headers, body):
+            if url.endswith("/auth/time"):
+                return "1"
+            calls.append((method, url.replace(o.ENDPOINT, ""), body))
+            if method == "GET":
+                return json.dumps(state[url.split("fieldType=")[1].split("&")[0]])
+            return "null"
+
+        ovh = o.Ovh({"OVH_APP_KEY": "k", "OVH_APP_SECRET": "s", "OVH_CONSUMER_KEY": "c"}, transport)
+        self.assertEqual(ovh.ensure_host("map", "z.tld"), "créé")
+        self.assertIn(("POST", "/domain/zone/z.tld/record", '{"fieldType":"CNAME","subDomain":"map","target":"z.tld.","ttl":0}'), calls)
+        state["A"] = [7]
+        calls.clear()
+        self.assertEqual(ovh.ensure_host("map", "z.tld"), "déjà déclaré (A)")
+        self.assertFalse([c for c in calls if c[0] == "POST"])
+
     def test_erreur_ovh_remontee(self):
         ovh = o.Ovh({"OVH_APP_KEY": "k", "OVH_APP_SECRET": "s", "OVH_CONSUMER_KEY": "c"},
                     lambda m, u, h, b: "1" if u.endswith("/auth/time") else '{"message":"This credential is not valid"}')
