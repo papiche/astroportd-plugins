@@ -177,7 +177,7 @@ for w in ${CHOSEN[@]+"${CHOSEN[@]}"}; do
   [ "$ok" = 1 ] || die "plugin inconnu : $w (disponibles : ${NAMES[*]})"
 done
 remember_known
-[ "${#CHOSEN[@]}" -gt 0 ] || { say "Aucun plugin installé. Quand vous voulez : $DIR/install-plugins.sh"; exit 0; }
+[ "${#CHOSEN[@]}" -gt 0 ] || { say "Aucun nouveau plugin choisi (ceux déjà installés restent en place). Quand vous voulez : $DIR/install-plugins.sh"; exit 0; }
 
 # --- Installation ------------------------------------------------------------------------------------------------
 failed=()
