@@ -24,6 +24,7 @@ Aucun code d'Astroport.ONE, aucun `cooperative_config.sh`, aucune dépendance (P
 ovh-me coops                       # coopératives de la station et état de leurs paramètres OVH
 ovh-me --coop copylaradio upsert coracle <CID>      # crée ou met à jour _dnslink.coracle.<zone de la coopérative>
 ovh-me list | get <nom> | create|update|upsert <nom> <cible> | delete <nom>
+ovh-me env                         # export OVH_APP_KEY=… pour `eval` (acme.sh) : secrets par stdout, jamais en argument
 ovh-me host <nom>                  # crée le CNAME <nom>.<zone> → <zone> s'il n'existe ni A, ni AAAA, ni CNAME
 ```
 

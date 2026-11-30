@@ -10,6 +10,7 @@ vérifie la signature de l'événement, puis déchiffre les secrets avec le nom 
     ovh_me.py [--coop NOM] list [zone]
     ovh_me.py [--coop NOM] get|delete <sous-domaine> [zone]
     ovh_me.py [--coop NOM] create|update|upsert <sous-domaine> <cible> [zone]
+    ovh_me.py [--coop NOM] env                     lignes `export OVH_APP_KEY=…` à passer à eval (acme.sh, défi DNS)
     ovh_me.py [--coop NOM] host <sous-domaine> [zone]     crée le CNAME <sous-domaine>.<zone> → <zone> s'il manque
 
 Choix de la coopérative : `--coop NOM`, sinon `OVH_COOP`, sinon l'unique plan, sinon un menu (terminal) ou une erreur
@@ -24,6 +25,7 @@ import hmac
 import json
 import os
 import re
+import shlex
 import sys
 import time
 import urllib.error
@@ -360,13 +362,17 @@ def run(argv, query=None, transport=None, out=print):
     if cmd == "coops":
         cmd_coops(planes, query, out)
         return 0
-    arity = {"list": (0, 1), "get": (1, 2), "delete": (1, 2), "create": (2, 3), "update": (2, 3), "upsert": (2, 3), "host": (1, 2)}
+    arity = {"list": (0, 1), "get": (1, 2), "delete": (1, 2), "create": (2, 3), "update": (2, 3), "upsert": (2, 3), "host": (1, 2), "env": (0, 0)}
     if cmd not in arity or not arity[cmd][0] <= len(rest) <= arity[cmd][1]:
         raise Failure(f"usage : ovh_me.py [--coop NOM] list|get|delete|create|update|upsert … (voir --help)")
     plane = choose_plane(planes, coop, query)
     settings = ovh_settings(plane, query)
     if not settings:
         raise Failure(f"coopérative « {plane['name']} » : OVH_APP_KEY / OVH_APP_SECRET / OVH_CONSUMER_KEY absents de sa configuration (Ma station › Économie › Régie, Configuration coopérative)")
+    if cmd == "env":      # pour `eval "$(ovh-me env)"` : les secrets passent par la sortie standard, jamais par un argument
+        for k in OVH_KEYS:
+            out(f"export {k}={shlex.quote(settings[k])}")
+        return 0
     ovh = Ovh(settings, transport)
     zone_at = {"list": 0, "get": 1, "delete": 1, "host": 1}.get(cmd, 2)
     zone = (rest[zone_at] if len(rest) > zone_at else "") or settings["OVH_ZONE"]

@@ -149,6 +149,13 @@ class Ovh(unittest.TestCase):
         self.assertEqual(ovh.ensure_host("map", "z.tld"), "déjà déclaré (A)")
         self.assertFalse([c for c in calls if c[0] == "POST"])
 
+    def test_env_exporte_les_parametres(self):
+        planes = [{"name": "zen1", "uplanet": UP, "relay": "ws://x"}]
+        lines = []
+        with mock.patch.object(o, "load_planes", return_value=planes), mock.patch.dict(os.environ, {k: "" for k in (*o.OVH_KEYS, "OVH_COOP")}):
+            self.assertEqual(o.run(["env"], fake_config(UP, values()), None, lines.append), 0)
+        self.assertEqual([l.split("=")[0] for l in lines], [f"export {k}" for k in o.OVH_KEYS])
+
     def test_erreur_ovh_remontee(self):
         ovh = o.Ovh({"OVH_APP_KEY": "k", "OVH_APP_SECRET": "s", "OVH_CONSUMER_KEY": "c"},
                     lambda m, u, h, b: "1" if u.endswith("/auth/time") else '{"message":"This credential is not valid"}')
