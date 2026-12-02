@@ -6,6 +6,7 @@ import importlib.util
 import io
 import json
 import os
+import sqlite3
 import sys
 import tempfile
 import unittest
@@ -94,7 +95,44 @@ class Coopératives(unittest.TestCase):
         self.assertEqual([p["name"] for p in planes], ["origin", "zen1"])
         self.assertEqual(planes[0]["uplanet"], "0" * 64)
         self.assertEqual(planes[1]["uplanet"], "abcdef0123")
-        self.assertEqual(planes[1]["relay"], "ws://127.0.0.1:18081")
+        self.assertEqual(planes[0]["relay"], "ws://127.0.0.1:18080")
+        self.assertIsNone(planes[1]["relay"], "une UPlanet Ẑen n'a plus de port HTTP")
+        self.assertEqual(planes[1]["db"], str(Path.home() / ".zen/astroportd/zen1/uplanet.db"))
+
+    def base(self, d, uplanet, values, local=None):
+        """Base astroportd minimale : la configuration publiée et l'état local de la station."""
+        db = Path(d) / "uplanet.db"
+        con = sqlite3.connect(db)
+        con.executescript("CREATE TABLE nostr_events(seq INTEGER PRIMARY KEY, id TEXT, pubkey TEXT, kind INTEGER, created_at INTEGER, content TEXT);"
+                          "CREATE TABLE nostr_tags(event_id INTEGER, name TEXT, value TEXT);"
+                          "CREATE TABLE kv(scope TEXT, key TEXT, value TEXT, updated_at INTEGER);")
+        con.execute("INSERT INTO nostr_events VALUES (1, 'e1', ?, 30800, 100, ?)", (o.coop_pubkey(uplanet), json.dumps(values)))
+        con.execute("INSERT INTO nostr_tags VALUES (1, 'd', 'cooperative-config')")
+        for k, v in (local or {}).items():
+            con.execute("INSERT INTO kv VALUES ('coop_local', ?, ?, 0)", (k, v))
+        con.commit()
+        con.close()
+        return str(db)
+
+    def test_une_uplanet_zen_se_lit_dans_sa_base(self):
+        with tempfile.TemporaryDirectory() as d:
+            plane = {"name": "zen1", "uplanet": UP, "db": self.base(d, UP, values()), "relay": None}
+            self.assertEqual(o.ovh_settings(plane)["OVH_APP_KEY"], "mon-secret-ocapikey")
+
+    def test_origin_garde_ses_secrets_sur_la_station(self):
+        origin = "0" * 64
+        with tempfile.TemporaryDirectory() as d:
+            # Publiés (donc lisibles et signables par tous) : ignorés. Gardés par la station : retenus.
+            published = {"OVH_APP_KEY": "publie", "OVH_APP_SECRET": "publie", "OVH_CONSUMER_KEY": "publie", "OVH_ZONE": "astroport.one"}
+            plane = {"name": "origin", "uplanet": origin, "db": self.base(d, origin, published), "relay": "ws://x"}
+            self.assertIsNone(o.ovh_settings(plane))
+            with self.assertRaisesRegex(o.Failure, "restent sur la station"):
+                with mock.patch.object(o, "load_planes", return_value=[plane]):
+                    o.run(["env"], None, None, lambda _: None)
+            Path(plane["db"]).unlink()
+            plane["db"] = self.base(d, origin, published, {"OVH_APP_KEY": "ak", "OVH_APP_SECRET": "as", "OVH_CONSUMER_KEY": "ck"})
+            s = o.ovh_settings(plane)
+        self.assertEqual((s["OVH_APP_KEY"], s["OVH_CONSUMER_KEY"], s["OVH_ZONE"]), ("ak", "ck", "astroport.one"))
 
     def test_choix(self):
         planes = [{"name": "a", "uplanet": UP, "relay": "ws://x"}, {"name": "b", "uplanet": UP, "relay": "ws://y"}]

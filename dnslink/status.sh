@@ -11,7 +11,7 @@ try:
     for p in o.load_planes():
         try:
             s = o.ovh_settings(p)
-            coops.append({"name": p["name"], "zone": s["OVH_ZONE"]} if s else {"name": p["name"], "error": "paramètres OVH absents"})
+            coops.append({"name": p["name"], "zone": s["OVH_ZONE"]} if s else {"name": p["name"], "error": "paramètres OVH absents (" + o.where(p) + ")"})
         except o.Failure as e:
             coops.append({"name": p["name"], "error": str(e)})
 except o.Failure as e:
