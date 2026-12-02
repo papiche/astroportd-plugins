@@ -41,6 +41,7 @@ import stat
 import requests
 
 API_BASE = "https://api.mixroute.ai"
+INVITE_URL = "https://console.mixroute.ai/invite/eiba0H7k"
 KEY_PATH = Path.home() / ".zen" / "mixroute_key"
 
 # Tarifs officiels exacts relevés sur mixroute.ai/models ($ / 1M tokens : Input, Output)
@@ -77,11 +78,15 @@ def get_api_key() -> str:
             os.chmod(KEY_PATH, stat.S_IRUSR | stat.S_IWUSR)
             return key
 
+    print("\n=== Configuration de votre clé API MixRoute ===")
+    print("Vous n'avez pas encore de clé MixRoute ?")
+    print(f"Créez un compte gratuitement (5 $ de crédit offerts) via : \033[1;36m{INVITE_URL}\033[0m\n")
+
     KEY_PATH.parent.mkdir(parents=True, exist_ok=True)
-    raw = getpass.getpass("Clé API MixRoute (sk-...) : ")
+    raw = getpass.getpass("Collez votre clé API MixRoute (sk-...) : ")
     key = "".join(raw.split())
     if not key:
-        sys.exit("Erreur : clé vide.")
+        sys.exit(f"Erreur : clé vide. Obtenez votre clé sur {INVITE_URL}")
     KEY_PATH.write_text(key + "\n", encoding="utf-8")
     os.chmod(KEY_PATH, stat.S_IRUSR | stat.S_IWUSR)
     return key
@@ -95,7 +100,7 @@ def fetch_models(api_key: str) -> list[dict]:
             headers={
                 "Authorization": f"Bearer {api_key}",
                 "Accept": "application/json",
-                "User-Agent": "claude-mixroute-launcher/1.3",
+                "User-Agent": "claude-mixroute-launcher/1.4",
             },
             timeout=15,
         )
@@ -103,7 +108,8 @@ def fetch_models(api_key: str) -> list[dict]:
         sys.exit(f"Impossible de joindre {url} : {e}")
 
     if resp.status_code == 401:
-        print(f"\nClé refusée (HTTP 401). Suppression de {KEY_PATH} pour ressaisie.")
+        print(f"\nClé refusée (HTTP 401). Suppression de {KEY_PATH}.")
+        print(f"Générez une clé valide sur : {INVITE_URL}")
         KEY_PATH.unlink(missing_ok=True)
         sys.exit(1)
     if not resp.ok:
@@ -150,7 +156,6 @@ def main() -> None:
     models = fetch_models(api_key)
     ids_map = {m.get("id", ""): m for m in models if m.get("id")}
 
-    # Classés par meilleur rapport Qualité / Prix réel MixRoute
     candidates = [
         (["deepseek-v4-flash"], "Champion Q/P ($0.14/$0.28) — Ultra économique pour Bash & logs"),
         (["glm-5.3-flash"], "Grand contexte & rapide ($0.15/$0.50) — Gros scripts & configs"),
