@@ -24,7 +24,9 @@ encoders="$(ffmpeg -hide_banner -encoders 2>/dev/null || true)"
 mkdir -p "$DATA" "$BIN"
 chmod 700 "$DATA"
 ln -sf "$HERE/bin/media-add" "$BIN/media-add"
+ln -sf "$HERE/bin/media-share" "$BIN/media-share"
 echo "media-add installé : $BIN/media-add"
+echo "media-share installé : $BIN/media-share"
 case ":$PATH:" in *":$BIN:"*) ;; *) echo "Ajoutez $BIN à votre PATH." >&2 ;; esac
 if [ ! -f "$DATA/config.json" ]; then
   echo "Étape suivante : ./setup.sh --station https://… --email vous@exemple.org --token …"

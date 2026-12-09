@@ -3,6 +3,8 @@
 set -euo pipefail
 STATION="${ASTROPORTD_HOME:-$HOME/.zen/astroportd}"
 BIN="${HOME}/.local/bin/media-add"
+SHARE="${HOME}/.local/bin/media-share"
+[ -L "$SHARE" ] && rm -f "$SHARE" && echo "media-share retiré."
 [ -L "$BIN" ] && rm -f "$BIN" && echo "media-add retiré."
 if [ "${1:-}" = "--purge" ]; then
   rm -rf "$STATION/plugins/media"

@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# Point d'entrée de « media-share » (voir media_share.py --help).
+exec python3 "$(cd "$(dirname "$(readlink -f "$0")")" && pwd)/media_share.py" "$@"

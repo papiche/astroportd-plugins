@@ -677,7 +677,11 @@ def sha256_file(path):
 
 def load_config():
     try:
-        return json.loads(CONFIG.read_text(encoding="utf-8"))
+        cfg = json.loads(CONFIG.read_text(encoding="utf-8"))
+        url = cfg.get("station_url") or ""
+        if url and "://" not in url:  # « ma-station.exemple.org » sans schéma : https, comme setup.sh le suggère
+            cfg["station_url"] = "https://" + url
+        return cfg
     except FileNotFoundError:
         raise Refused(f"pas de configuration : lancez setup.sh (attendue dans {CONFIG})")
     except ValueError as e:

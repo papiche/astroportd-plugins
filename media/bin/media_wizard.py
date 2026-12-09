@@ -226,7 +226,7 @@ def run(args, *, accounts=(), consent_needed=None, tmdb_available=False, tmdb_se
             args.audio = pick + 1 if pick != french else None
 
     out("")
-    who = choose("Qui pourra le voir ?", ["Vous seul", "Vos amis proches (votre cercle N¹ : ils sont prévenus et peuvent le lire)"],
+    who = choose("Qui pourra le voir ?", ["Vous seul (vous pourrez le partager plus tard : media-share)", "Vos amis proches (votre cercle N¹ : ils sont prévenus et peuvent le lire)"],
                  2 if args.level == "circle" else 1, read=read, out=out)
     args.level = "circle" if who == 1 else "private"
 
