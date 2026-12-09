@@ -18,6 +18,7 @@ Configuration : ~/.zen/astroportd/plugins/media/config.json (écrit par setup.sh
 import argparse
 import base64
 import hashlib
+import getpass
 import http.client
 import json
 import os
@@ -27,6 +28,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
@@ -135,7 +137,7 @@ def mime_of(names, has_video):
 
 
 def plan_transcode(probe, container_ext):
-    """Un fichier déjà MP4/H.264/AAC n'est jamais réencodé. Rend (raisons, index de la piste audio gardée en premier)."""
+    """Un fichier déjà MP4/H.264/AAC n'est jamais réencodé. Rend (raisons, index de l'unique piste audio gardée : la française par défaut)."""
     streams = probe.get("streams", [])
     video = next((s for s in streams if s.get("codec_type") == "video" and not s.get("disposition", {}).get("attached_pic")), None)
     if video is None:
@@ -148,18 +150,19 @@ def plan_transcode(probe, container_ext):
         reasons.append("audio non AAC")
     if container_ext not in ("mp4", "m4v"):
         reasons.append(f"conteneur {container_ext or '?'}")
+    if len(audios) > 1:
+        reasons.append("une seule bande son")
     french = next((i for i, a in enumerate(audios) if lang2(a.get("tags", {}).get("language")) == "fr"), 0)
     return reasons, french
 
 
-def ffmpeg_args(src, dst, french_audio, n_audio=1):
-    """Réencodage H.264/AAC : la piste française d'abord, les autres derrière (chacune une seule fois)."""
-    order = [french_audio] + [i for i in range(n_audio) if i != french_audio]
-    maps = [a for i in order for a in ("-map", f"0:a:{i}")] if n_audio else []
+def ffmpeg_args(src, dst, chosen_audio, n_audio=1):
+    """Réencodage H.264/AAC avec **une seule bande son** (celle choisie) : le navigateur n'en lit qu'une, les autres ne feraient que grossir le fichier."""
+    maps = ["-map", f"0:a:{chosen_audio}"] if n_audio else []
     return [
         "ffmpeg", "-nostdin", "-loglevel", "error", "-y", "-i", str(src), "-map", "0:v:0", *maps,
         "-c:v", "libx264", "-preset", "medium", "-crf", "22", "-pix_fmt", "yuv420p",
-        "-c:a", "aac", "-b:a", "160k", "-disposition:a", "0", "-disposition:a:0", "default", "-sn", "-movflags", "+faststart", str(dst),
+        "-c:a", "aac", "-b:a", "160k", "-disposition:a:0", "default", "-sn", "-movflags", "+faststart", str(dst),
     ]
 
 
@@ -681,6 +684,71 @@ def load_config():
         raise Refused(f"configuration illisible ({CONFIG}) : {e}")
 
 
+def save_config(updates):
+    """Ajoute `updates` à la configuration (écriture atomique, 0600)."""
+    try:
+        d = json.loads(CONFIG.read_text(encoding="utf-8"))
+    except (FileNotFoundError, ValueError):
+        d = {}
+    d.update(updates)
+    CONFIG.parent.mkdir(parents=True, exist_ok=True)
+    tmp = CONFIG.with_suffix(".tmp")
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        json.dump(d, f, ensure_ascii=False, indent=2)
+    os.replace(tmp, CONFIG)
+
+
+def tmdb_key_from_config():
+    """La clé TMDB : TMDB_API_KEY, sinon `tmdb_api_key` de la configuration. La met dans l'environnement ; rend la clé ou None."""
+    if not os.environ.get("TMDB_API_KEY"):
+        try:
+            key = json.loads(CONFIG.read_text(encoding="utf-8")).get("tmdb_api_key")
+        except (OSError, ValueError, AttributeError):
+            key = None
+        if key:
+            os.environ["TMDB_API_KEY"] = key
+    return os.environ.get("TMDB_API_KEY")
+
+
+def tmdb_setup(read=input, out=print, getkey=getpass.getpass):
+    """Réclame la clé TMDB (une seule fois : acceptée, elle est gardée ; refusée, on ne redemande plus). Rend True si disponible."""
+    try:
+        if json.loads(CONFIG.read_text(encoding="utf-8")).get("tmdb_declined"):
+            return False
+    except (OSError, ValueError, AttributeError):
+        pass
+    out("\n  Le catalogue TMDB (affiche, résumé, distribution) demande une clé d'API gratuite.")
+    out("  Créez un compte sur https://www.themoviedb.org/signup puis demandez la clé sur")
+    out("  https://www.themoviedb.org/settings/api (« API Key », v3 : 32 caractères). Elle sera enregistrée ici.")
+    while True:
+        try:
+            key = (read("  Clé TMDB (Entrée : plus tard, n : ne plus demander) : ") if getkey is None else getkey("  Clé TMDB (Entrée : plus tard, n : ne plus demander) : ")).strip()
+        except (EOFError, KeyboardInterrupt):
+            raise wizard.Abort() from None
+        if key.lower() == "q":
+            raise wizard.Abort()
+        if not key:
+            return False
+        if key.lower() in ("n", "non"):
+            save_config({"tmdb_declined": True})
+            out("  Noté : plus de question. Pour l'activer plus tard : setup.sh --tmdb-key CLÉ")
+            return False
+        try:
+            tmdb_get(key, "/configuration", {})
+        except urllib.error.HTTPError as e:
+            if e.code in (401, 403):
+                out("  TMDB refuse cette clé : vérifiez-la (clé « API Key » v3, pas le jeton de lecture).")
+                continue
+            out(f"  (TMDB répond {e.code} : clé gardée sans vérification.)")
+        except (urllib.error.URLError, OSError):
+            out("  (TMDB injoignable : clé gardée sans vérification.)")
+        save_config({"tmdb_api_key": key, "tmdb_declined": False})
+        os.environ["TMDB_API_KEY"] = key
+        out("  Clé enregistrée : elle ne sera plus demandée.")
+        return True
+
+
 def parser():
     p = argparse.ArgumentParser(prog="media-add", description=__doc__.split("\n\n")[0])
     p.add_argument("source", nargs="?", help="fichier local ou adresse web (yt-dlp)")
@@ -701,7 +769,7 @@ def parser():
     p.add_argument("--source-kind", choices=["disc", "purchase", "broadcast", "web", "own", "other"], help="origine (défaut : web pour une adresse, other sinon)")
     p.add_argument("--rights", choices=["private_copy", "free_licence", "public_domain", "owner", "licensed"], help="droits (défaut selon l'origine)")
     p.add_argument("--no-transcode", action="store_true", help="déposer tel quel, sans réencodage H.264/AAC")
-    p.add_argument("--audio", type=int, metavar="N", help="numéro (à partir de 1) de la piste audio à mettre en premier (défaut : la française)")
+    p.add_argument("--audio", type=int, metavar="N", help="numéro (à partir de 1) de la piste audio à garder, la seule du MP4 (défaut : la française)")
     p.add_argument("-y", "--yes", action="store_true", help="ne pas poser de questions, même lancé dans un terminal (sans option, media-add les pose, comme ajouter_media.sh)")
     p.add_argument("--account", help="compte (e-mail) du membre ; défaut : le seul de la configuration")
     p.add_argument("--dry-run", metavar="DOSSIER", help="écrire fichiers, fiche et événement dans ce dossier, sans rien envoyer")
@@ -766,7 +834,7 @@ def prepare(args, work, get=None, exists=None, friend=None):
     fields = {"title": args.title or web.get("title"), "year": args.year or web.get("year"), "overview": web.get("overview"), "keywords": web.get("keywords")}
     series = music = None
     artwork = {}
-    if not get and not args.no_catalog and os.environ.get("TMDB_API_KEY"):
+    if not get and not args.no_catalog and tmdb_key_from_config():
         key = os.environ["TMDB_API_KEY"]
         get = lambda p, q: tmdb_get(key, p, q)  # noqa: E731
     if args.no_catalog:
@@ -817,7 +885,7 @@ def prepare(args, work, get=None, exists=None, friend=None):
                 raise Refused(f"--audio {args.audio} : le fichier a {n_audio} piste(s) audio")
             if args.audio - 1 != french:
                 french = args.audio - 1
-                reasons = reasons + [f"piste audio {args.audio} en premier"]
+                reasons = reasons + [f"piste audio {args.audio} seule gardée"]
         if exists and exists(folder, f"{stem}.{'mp4' if reasons else ext}"):
             raise Refused(f"{folder}/{stem}.{'mp4' if reasons else ext} existe déjà : rien n'a été traité ni envoyé")
         if reasons:
@@ -1131,7 +1199,8 @@ def main(argv=None):
                     return CONSENT_TEXT if who and not (account_dir(cfg0, who) / "legal").is_file() else None
 
                 wizard.run(args, accounts=accounts, consent_needed=None if args.dry_run else consent,
-                           tmdb_available=bool(os.environ.get("TMDB_API_KEY")))
+                           tmdb_available=bool(tmdb_key_from_config()),
+                           tmdb_setup=None if args.dry_run else tmdb_setup)
             except wizard.Abort:
                 say("\nAnnulé : rien n'a été déposé.")
                 return 1

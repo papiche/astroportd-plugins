@@ -135,11 +135,12 @@ def command_line(args, source):
     return shlex.join(parts)
 
 
-def run(args, *, accounts=(), consent_needed=None, tmdb_available=False, read=input, out=print):
+def run(args, *, accounts=(), consent_needed=None, tmdb_available=False, tmdb_setup=None, read=input, out=print):
     """Pose les questions et remplit `args` (même objet que celui d'argparse). Lève `Abort` si on renonce.
 
     `accounts` : e-mails de la configuration (une question seulement s'il y en a plusieurs) ; `consent_needed()` rend le texte
-    de l'attestation de copie privée tant que le compte ne l'a pas donnée ; `tmdb_available` : une clé TMDB est définie."""
+    de l'attestation de copie privée tant que le compte ne l'a pas donnée ; `tmdb_available` : une clé TMDB est définie ;
+    `tmdb_setup(read, out)` réclame la clé à l'utilisateur, l'enregistre et rend True si elle est désormais disponible (None : pas de demande)."""
     out("media-add : on dépose un média dans votre espace. Entrée garde la réponse proposée ; q annule.\n")
 
     if len(accounts) > 1 and not args.account:
@@ -177,13 +178,24 @@ def run(args, *, accounts=(), consent_needed=None, tmdb_available=False, read=in
     stem = Path(args.source).stem if not is_url else ""
 
     if kind == "film":
-        args.title = args.title or ask("Titre", guess_title(stem) if stem else "", read=read)
-        year = ask("Année de sortie", guess_year(stem) or "", read=read) if args.year is None else args.year
-        args.year = int(year) if str(year).isdigit() else None
-        _tmdb(args, tmdb_available, "film", read, out)
+        gt, gy = (guess_title(stem), guess_year(stem)) if stem else ("", None)
+        if not args.title and gt and args.year is None:
+            shown = f"{gt} ({gy})" if gy else gt
+            if yes(f"Je reconnais « {shown} ». C'est bien ça ?", True, read=read):
+                args.title, args.year = gt, gy
+        if not args.title:
+            args.title = ask("Titre", gt, read=read)
+        if args.year is None:
+            year = ask("Année de sortie", gy or "", read=read)
+            args.year = int(year) if str(year).isdigit() else None
+        tmdb_available = _tmdb(args, tmdb_available, "film", read, out, tmdb_setup)
     elif kind == "episode":
         season, episode = guess_episode(stem) if stem else (None, None)
-        args.series = args.series or ask("Nom de la série", guess_title(stem) if stem else "", read=read)
+        gt = guess_title(stem) if stem else ""
+        if not args.series and gt and season is not None and episode is not None and args.season is None and args.episode is None:
+            if yes(f"Je reconnais « {gt} », saison {season}, épisode {episode}. C'est bien ça ?", True, read=read):
+                args.series, args.season, args.episode = gt, season, episode
+        args.series = args.series or ask("Nom de la série", gt, read=read)
         s = ask("Numéro de saison", args.season or season or 1, read=read) if args.season is None else args.season
         e = ask("Numéro d'épisode", args.episode or episode or "", read=read) if args.episode is None else args.episode
         args.season = int(s) if str(s).isdigit() else 1
@@ -191,8 +203,7 @@ def run(args, *, accounts=(), consent_needed=None, tmdb_available=False, read=in
         if args.episode is None:
             out("  Il faut un numéro d'épisode.")
             raise Abort()
-        args.title = args.title or ask("Titre de l'épisode (facultatif)", read=read) or None
-        _tmdb(args, tmdb_available, "série", read, out)
+        tmdb_available = _tmdb(args, tmdb_available, "série", read, out, tmdb_setup)
     elif kind == "video":
         args.title = args.title or ask("Titre (facultatif : sinon celui de la vidéo)", guess_title(stem) if stem else "", read=read) or None
         year = ask("Année (facultatif)", guess_year(stem) or "", read=read) if args.year is None else args.year
@@ -210,8 +221,8 @@ def run(args, *, accounts=(), consent_needed=None, tmdb_available=False, read=in
         if len(tracks) > 1:
             labels = [f"{lang} · {codec} · {ch} canaux" + (f" · {title}" if title else "") for _, lang, codec, ch, title in tracks]
             french = next((i for i, t in enumerate(tracks) if t[1] in ("fra", "fre", "fr")), 0)
-            out("\nPlusieurs pistes audio ont été trouvées (la française est choisie par défaut).")
-            pick = choose("Quelle bande sonore garder en premier ?", labels, french + 1, read=read, out=out)
+            out("\nPlusieurs pistes audio ont été trouvées (la française est proposée). Une seule est gardée dans le MP4 (lisible partout) et sa langue est notée dans la fiche.")
+            pick = choose("Quelle bande sonore garder ?", labels, french + 1, read=read, out=out)
             args.audio = pick + 1 if pick != french else None
 
     out("")
@@ -225,13 +236,15 @@ def run(args, *, accounts=(), consent_needed=None, tmdb_available=False, read=in
     return args
 
 
-def _tmdb(args, available, what, read, out):
-    """Le catalogue TMDB : adresse ou identifiant d'un coup, ou recherche d'après le titre, ou rien."""
+def _tmdb(args, available, what, read, out, setup=None):
+    """Le catalogue TMDB : adresse ou identifiant d'un coup, ou recherche d'après le titre, ou rien. Rend si la clé est disponible."""
     if args.tmdb_id is not None or args.no_catalog:
-        return
+        return available
+    if not available and setup:
+        available = bool(setup(read, out))
     if not available:
-        out(f"  (Pas de catalogue : définissez TMDB_API_KEY pour retrouver l'affiche et le résumé de ce {what}.)")
-        return
+        out(f"  (Pas de catalogue : sans clé TMDB, ni affiche ni résumé pour ce {what}.)")
+        return available
     a = ask(f"Adresse ou identifiant TMDB du {what} (Entrée : chercher d'après le titre, n : sans catalogue)", read=read)
     if a.lower() in ("n", "non"):
         args.no_catalog = True
@@ -241,3 +254,4 @@ def _tmdb(args, available, what, read, out):
             out("  Identifiant non reconnu : recherche d'après le titre.")
         else:
             args.tmdb_id = n
+    return available

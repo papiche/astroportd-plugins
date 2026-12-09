@@ -47,11 +47,20 @@ cd astroportd-plugins/media
 fichier ou adresse, titre et année (devinés d'après le nom du fichier), saison et épisode, artiste et album, identifiant TMDB (avec une
 clé), bande sonore s'il y a plusieurs pistes audio, et qui pourra le voir. Entrée garde la réponse proposée, `q` annule ; la ligne
 « Récapitulatif » est la commande équivalente, à rejouer sans questions. Un appel qui donne `--type` ou `--title`, qui n'a pas de
-terminal (Open With, cron, scripts) ou qui ajoute `-y` n'est jamais interrogé. `--audio N` choisit la piste audio gardée en premier.
+terminal (Open With, cron, scripts) ou qui ajoute `-y` n'est jamais interrogé. `--audio N` choisit l'unique piste audio gardée.
+
+**Simple** : pour un film ou un épisode, `media-add` devine titre, année, saison et épisode d'après le nom du fichier et ne
+pose qu'une question (« Je reconnais … C'est bien ça ? ») ; quand le fichier a plusieurs pistes audio, il propose la française et vous laissez Entrée ou choisissez une autre langue : c'est la seule bande son du MP4 (lisible dans tous les navigateurs) et sa langue est notée dans la fiche (`technical.audio`).
+
+**Retrouver** : la recherche est celle d'astroportd (la case unique de Fichiers) : elle lit chaque fiche déposée (titre, résumé, genres, acteurs, réalisateur, mots-clés, année, série, artiste, **langue audio** — « anglais », « vo », « français »…), sans tenir compte des accents, et la rattache aux images clés et à la parole du film. Rien à lancer ici : une fiche déposée est indexée par la station.
+
+**Clé TMDB** : au premier film ou épisode, `media-add` réclame la clé gratuite (compte sur themoviedb.org, puis « API Key »
+v3), la vérifie et l'enregistre dans `config.json` (0600) : elle n'est plus jamais redemandée. Répondre `n` coupe la
+question pour de bon ; `./setup.sh --tmdb-key CLÉ` l'enregistre à la main ; `TMDB_API_KEY` reste prioritaire.
 
 ```bash
 media-add                                                                          # les questions
-media-add film.mkv --title "Le Voyage de Chihiro" --year 2001 --level circle      # TMDB si TMDB_API_KEY est défini
+media-add film.mkv --title "Le Voyage de Chihiro" --year 2001 --level circle      # TMDB si une clé est enregistrée
 media-add S01E03.mkv --type episode --series "Ma Série" --season 1 --episode 3
 media-add https://www.youtube.com/watch?v=… --type video --level private          # yt-dlp : sous-titres et licence repris
 media-add https://www.youtube.com/watch?v=… --type music --artist "Artiste"       # mp3 (pochette et métadonnées intégrées)
@@ -118,7 +127,7 @@ de la page est ajoutée à la fin de la commande. Aucun mot de passe n'est deman
 
 Ajoutez `--cookies-from-browser firefox` si le compte n'a pas de cookie YouTube enregistré.
 
-Le réencodage met la **piste audio française en premier** (et par défaut). Les sous-titres textuels du fichier sont extraits
+Le réencodage ne garde qu'**une bande son** : la française par défaut, ou celle choisie (`--audio N`). Les sous-titres textuels du fichier sont extraits
 en WebVTT ; ceux d'image (DVD, PGS) sont ignorés : pas de transcription automatique.
 
 ## Ce qui se passe, dans l'ordre

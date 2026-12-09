@@ -51,6 +51,42 @@ class Guessing(unittest.TestCase):
         self.assertEqual(w.clean_path("/tmp/mon\\ film.mkv"), "/tmp/mon film.mkv")
 
 
+class TmdbKey(unittest.TestCase):
+    def setUp(self):
+        d = tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        for patch in (mock.patch.object(ma, "CONFIG", Path(d.name) / "plugins" / "config.json"),
+                      mock.patch.dict(ma.os.environ, {}, clear=False)):
+            patch.start()
+            self.addCleanup(patch.stop)
+        ma.os.environ.pop("TMDB_API_KEY", None)
+
+    def test_a_valid_key_is_saved_and_found_again(self):
+        with mock.patch.object(ma, "tmdb_get", return_value={}):
+            self.assertTrue(ma.tmdb_setup(out=lambda *_: None, getkey=lambda _: " abc "))
+        self.assertEqual(ma.json.loads(ma.CONFIG.read_text())["tmdb_api_key"], "abc")
+        ma.os.environ.pop("TMDB_API_KEY")
+        self.assertEqual(ma.tmdb_key_from_config(), "abc")
+        self.assertEqual(ma.CONFIG.stat().st_mode & 0o777, 0o600)
+
+    def test_a_refusal_is_remembered_and_never_asked_again(self):
+        self.assertFalse(ma.tmdb_setup(out=lambda *_: None, getkey=lambda _: "n"))
+        def boom(_):
+            raise AssertionError("redemandé")
+        self.assertFalse(ma.tmdb_setup(out=lambda *_: None, getkey=boom))
+
+    def test_a_rejected_key_is_asked_again(self):
+        err = ma.urllib.error.HTTPError("u", 401, "no", {}, None)
+        keys = iter(["mauvaise", "bonne"])
+        def get(key, *_):
+            if key == "mauvaise":
+                raise err
+            return {}
+        with mock.patch.object(ma, "tmdb_get", side_effect=get):
+            self.assertTrue(ma.tmdb_setup(out=lambda *_: None, getkey=lambda _: next(keys)))
+        self.assertEqual(ma.tmdb_key_from_config(), "bonne")
+
+
 class Questions(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.TemporaryDirectory()
@@ -65,22 +101,22 @@ class Questions(unittest.TestCase):
 
     def test_a_film_is_asked_for_its_file_title_year_and_who_sees_it(self):
         a = args()
-        # nature (1 = film), fichier, titre (Entrée : deviné), année (Entrée : devinée), qui (2 = amis), lancer (Entrée)
-        self.run_wizard(a, "1", str(self.film), "", "", "2", "")
+        # nature (1 = film), fichier, « c'est bien ça ? » (Entrée), qui (2 = amis), lancer (Entrée)
+        self.run_wizard(a, "1", str(self.film), "", "2", "")
         self.assertEqual((a.type, a.title, a.year, a.level, a.source), ("film", "Le Voyage de Chihiro", 2001, "circle", str(self.film)))
 
     def test_the_default_answers_keep_the_deposit_private(self):
         a = args(str(self.film))
-        self.run_wizard(a, "", "", "", "", "")
+        self.run_wizard(a, "", "", "", "")
         self.assertEqual((a.type, a.level), ("film", "private"))
 
     def test_a_series_episode_reads_the_numbers_from_the_name_and_asks_the_rest(self):
         f = Path(self.dir.name) / "Ma.Serie.S02E10.mkv"
         f.write_bytes(b"x")
         a = args(str(f))
-        # nature (2), série (Entrée), saison (Entrée), épisode (Entrée), titre de l'épisode, qui, lancer
-        self.run_wizard(a, "2", "", "", "", "Le retour", "", "")
-        self.assertEqual((a.type, a.series, a.season, a.episode, a.title), ("episode", "Ma Serie", 2, 10, "Le retour"))
+        # nature (2), « c'est bien ça ? » (Entrée), qui, lancer
+        self.run_wizard(a, "2", "", "", "")
+        self.assertEqual((a.type, a.series, a.season, a.episode), ("episode", "Ma Serie", 2, 10))
 
     def test_a_web_address_defaults_to_a_video_and_music_asks_for_the_artist(self):
         a = args("https://www.youtube.com/watch?v=abc")
@@ -93,32 +129,37 @@ class Questions(unittest.TestCase):
 
     def test_tmdb_is_asked_only_when_a_key_exists_and_takes_an_address(self):
         a = args()
-        self.run_wizard(a, "1", str(self.film), "", "", "https://www.themoviedb.org/movie/129-chihiro", "", "", tmdb_available=True)
+        self.run_wizard(a, "1", str(self.film), "", "https://www.themoviedb.org/movie/129-chihiro", "", "", tmdb_available=True)
         self.assertEqual(a.tmdb_id, 129)
         a = args()
-        self.run_wizard(a, "1", str(self.film), "", "", "n", "", "", tmdb_available=True)
+        self.run_wizard(a, "1", str(self.film), "", "n", "", "", tmdb_available=True)
         self.assertTrue(a.no_catalog)
 
     def test_several_audio_tracks_offer_a_choice_with_french_by_default(self):
         tracks = [(1, "eng", "ac3", 6, ""), (2, "fra", "ac3", 2, "VF")]
         a = args(str(self.film))
-        self.run_wizard(a, "", "", "", "", "", "", tracks=tracks)  # nature, titre, année, piste (Entrée = française), qui, lancer
+        self.run_wizard(a, "", "", "", "", "", tracks=tracks)  # nature, confirmation, piste (Entrée = française), qui, lancer
         self.assertIsNone(a.audio, "la française, déjà celle par défaut, ne change rien")
         a = args(str(self.film))
-        self.run_wizard(a, "", "", "", "1", "", "", tracks=tracks)
+        self.run_wizard(a, "", "", "1", "", "", tracks=tracks)
         self.assertEqual(a.audio, 1)
+
+    def test_a_wrong_guess_asks_title_and_year(self):
+        a = args(str(self.film))
+        self.run_wizard(a, "", "n", "Chihiro", "2002", "", "")  # nature, « c'est bien ça ? » non, titre, année, qui, lancer
+        self.assertEqual((a.title, a.year), ("Chihiro", 2002))
 
     def test_the_private_copy_attestation_must_be_accepted(self):
         a = args(str(self.film))
         with self.assertRaises(w.Abort):
             self.run_wizard(a, "n", consent_needed=lambda: "J'atteste…")
         a = args(str(self.film))
-        self.run_wizard(a, "o", "", "", "", "", "", consent_needed=lambda: "J'atteste…")
+        self.run_wizard(a, "o", "", "", "", "", consent_needed=lambda: "J'atteste…")
         self.assertEqual(a.type, "film")
 
     def test_several_accounts_ask_which_one(self):
         a = args(str(self.film))
-        self.run_wizard(a, "2", "", "", "", "", "", accounts=["a@x.org", "b@x.org"])
+        self.run_wizard(a, "2", "", "", "", "", accounts=["a@x.org", "b@x.org"])
         self.assertEqual(a.account, "b@x.org")
 
     def test_q_and_the_end_of_input_cancel(self):
@@ -126,7 +167,7 @@ class Questions(unittest.TestCase):
             with self.assertRaises(w.Abort):
                 self.run_wizard(args(), *answers)
         with self.assertRaises(w.Abort):  # confirmation refusée
-            self.run_wizard(args(str(self.film)), "", "", "", "", "n")
+            self.run_wizard(args(str(self.film)), "", "", "", "n")
 
     def test_a_missing_file_stops_before_anything_is_asked_about_it(self):
         with self.assertRaises(w.Abort):

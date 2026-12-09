@@ -59,7 +59,7 @@ class Probing(unittest.TestCase):
         self.assertEqual(french, 1)
         self.assertTrue(any("mpeg4" in r for r in reasons) and "audio non AAC" in reasons and any("conteneur" in r for r in reasons))
         args = ma.ffmpeg_args("a.mkv", "b.mp4", french, 2)
-        self.assertEqual([args[i + 1] for i, a in enumerate(args) if a == "-map"], ["0:v:0", "0:a:1", "0:a:0"], "française d'abord, chaque piste une fois")
+        self.assertEqual([args[i + 1] for i, a in enumerate(args) if a == "-map"], ["0:v:0", "0:a:1"], "une seule bande son : la française")
         self.assertEqual(args[args.index("-c:v") + 1], "libx264")
         self.assertNotIn("-shell", args)
 
@@ -506,8 +506,8 @@ class Whole(unittest.TestCase):
         valid(fiche)
         t = fiche["technical"]
         self.assertTrue(t["transcoded"] and t["video"]["codec"] == "h264" and t["mime"] == "video/mp4")
-        self.assertEqual([a["lang"] for a in t["audio"]], ["fr", "en"], "la piste française passe en premier")
-        self.assertEqual([a["default"] for a in t["audio"]], [True, False])
+        self.assertEqual([a["lang"] for a in t["audio"]], ["fr"], "une seule bande son : la française")
+        self.assertEqual([a["default"] for a in t["audio"]], [True])
         self.assertEqual((out / "Essai (2020).mp4").stat().st_size, t["size"])
 
     def test_the_attestation_is_automatic_local_and_publishes_nothing(self):
