@@ -510,6 +510,21 @@ class Whole(unittest.TestCase):
         self.assertEqual([a["default"] for a in t["audio"]], [True])
         self.assertEqual((out / "Essai (2020).mp4").stat().st_size, t["size"])
 
+    def test_repair_remakes_the_fiche_without_resending_or_transcoding_the_media(self):
+        self.assertEqual(self.run_main("--level", "private"), 0)
+        media_path, fiche_path = "/Vidéos/Films/Essai (2020).mp4", "/Vidéos/Films/Essai (2020).media.json"
+        before = FakeStation.files[media_path]
+        FakeStation.files[fiche_path] = b'{"schema": "media/v1", "commons": {}}'  # fiche écrasée par une fiche « commun »
+        with mock.patch.object(ma, "ytdlp_fetch", side_effect=AssertionError), mock.patch.object(ma, "ffmpeg_args", side_effect=AssertionError("pas de réencodage")):
+            self.assertEqual(self.run_main("--level", "private", "--repair"), 0)
+        self.assertEqual(FakeStation.files[media_path], before, "le média n'est pas renvoyé")
+        fiche = json.loads(FakeStation.files[fiche_path].decode("utf-8"))
+        valid(fiche)
+        self.assertNotIn("commons", fiche)
+        self.assertEqual(fiche["source"]["rights"], "private_copy")
+        self.assertEqual(fiche["technical"]["sha256"], hashlib.sha256(before).hexdigest(), "caractéristiques relues du fichier déposé")
+        self.assertEqual(self.run_main("--level", "private", "--repair", "--title", "Autre"), 2, "rien à réparer si le média n'est pas là")
+
     def test_the_attestation_is_automatic_local_and_publishes_nothing(self):
         legal = self.nostr / "alice@example.org" / "legal"
         self.assertFalse(legal.exists())

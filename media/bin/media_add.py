@@ -12,6 +12,7 @@ sur le relai, comme n'importe quel client Nostr. Un mix devient une playlist NIP
     media-add https://www.youtube.com/watch?v=… --type video --level private
     media-add fichier.mp4 --title "Essai" --dry-run /tmp/sortie      (rien n'est envoyé : tout est écrit dans le dossier)
     media-add https://www.youtube.com/watch?v=… --type mix --level circle   (un mp3 par morceau de la tracklist, puis la playlist)
+    media-add film.mkv --title "Le Voyage de Chihiro" --year 2001 --repair   (refait la fiche d'un film déjà déposé, sans le renvoyer)
 
 Configuration : ~/.zen/astroportd/plugins/media/config.json (écrit par setup.sh, droits 0600).
 """
@@ -431,6 +432,21 @@ class Dav:
         if status not in (200, 201, 204):
             raise Refused(f"dépôt de {path} refusé : HTTP {status} {body[:200].decode('utf-8', 'replace')}")
 
+    def get_to(self, path, dest):
+        """Télécharge `path` vers le fichier local `dest` (en flux, sans tout charger) ; False s'il n'existe pas."""
+        c = self._conn()
+        try:
+            c.request("GET", self._path(path), headers={"Authorization": self.auth})
+            r = c.getresponse()
+            if r.status != 200:
+                r.read()
+                return False
+            with open(dest, "wb") as f:
+                shutil.copyfileobj(r, f, 1 << 20)
+            return True
+        finally:
+            c.close()
+
     def get(self, path):
         status, body = self.request("GET", path)
         return body if status == 200 else None
@@ -777,6 +793,7 @@ def parser():
     p.add_argument("-y", "--yes", action="store_true", help="ne pas poser de questions, même lancé dans un terminal (sans option, media-add les pose, comme ajouter_media.sh)")
     p.add_argument("--account", help="compte (e-mail) du membre ; défaut : le seul de la configuration")
     p.add_argument("--dry-run", metavar="DOSSIER", help="écrire fichiers, fiche et événement dans ce dossier, sans rien envoyer")
+    p.add_argument("--repair", action="store_true", help="refaire la fiche (métadonnées TMDB, affiche, sous-titres) d'un média déjà déposé, sans le renvoyer ni le réencoder : à utiliser si la fiche a été écrasée ou perdue")
     p.add_argument("--no-event", action="store_true", help="déposer sans publier d'événement vidéo")
     p.add_argument("--own-copy", action="store_true", help="déposer sa propre copie même si un ami a déjà l'œuvre (défaut : demander la sienne, le même fichier, sans rien télécharger ni envoyer)")
     yt = p.add_argument_group("YouTube (défaut : le cookie du MULTIPASS, ~/.zen/game/nostr/<compte>/.youtube.com.cookie)")
@@ -805,13 +822,15 @@ def music_cover(probe, media, work, dest):
     return None
 
 
-def prepare(args, work, get=None, exists=None, friend=None):
+def prepare(args, work, get=None, exists=None, friend=None, fetch=None):
     """Prépare tout dans `work` (fichiers + fiche) ; rend (fiche, {nom: chemin local}, stem, chemin de la fiche, dossier de l'uCloud).
 
     `get(chemin, paramètres)` remplace l'accès à TMDB (tests) ; sans lui, la clé est lue dans TMDB_API_KEY.
     `exists(dossier, nom)` dit si la cible est déjà dans l'uCloud : on s'arrête alors avant tout réencodage.
     `friend(œuvre)` (voir `friend_copy`) lève `FromFriend` si un ami a déjà l'œuvre : interrogé dès que l'œuvre est connue,
     avant le téléchargement (adresse YouTube) ou avant le réencodage et l'envoi (film, épisode reconnus).
+    `fetch(dossier, nom, dest)` (réparation) rapatrie le fichier déjà déposé : ni réencodage ni nouvel envoi du média, on n'en
+    relit que les caractéristiques pour refaire la fiche.
     """
     is_url = re.match(r"https?://", args.source) is not None
     kind = args.type or ("video" if is_url else "film")
@@ -879,9 +898,21 @@ def prepare(args, work, get=None, exists=None, friend=None):
     ext = media.suffix.lower().lstrip(".")
     transcoded = False
     upload = media
-    if kind == "music" and exists and exists(folder, f"{stem}.{ext}"):
+    staged = work / "out"
+    staged.mkdir(exist_ok=True)
+    if fetch:
+        got = None
+        for cand in dict.fromkeys([f"{stem}.mp4", f"{stem}.{ext}"]):
+            if fetch(folder, cand, staged / cand):
+                got = staged / cand
+                break
+        if not got:
+            raise Refused(f"{folder}/{stem}.mp4 (ou .{ext}) introuvable dans l'uCloud : rien à réparer, déposez-le avec media-add")
+        probe, upload, transcoded = ffprobe(got), got, got.suffix.lower().lstrip(".") != ext
+        ext = got.suffix.lower().lstrip(".")
+    elif kind == "music" and exists and exists(folder, f"{stem}.{ext}"):
         raise Refused(f"{folder}/{stem}.{ext} existe déjà : rien n'a été traité ni envoyé")
-    if kind != "music" and not args.no_transcode:
+    elif kind != "music" and not args.no_transcode:
         reasons, french = plan_transcode(probe, ext)
         n_audio = sum(1 for s in probe.get("streams", []) if s.get("codec_type") == "audio")
         if getattr(args, "audio", None):
@@ -898,10 +929,9 @@ def prepare(args, work, get=None, exists=None, friend=None):
             run(ffmpeg_args(media, upload, french, n_audio), 4 * 3600)
             probe, ext, transcoded = ffprobe(upload), "mp4", True
     final_name = f"{stem}.{ext}"
-    staged = work / "out"
-    staged.mkdir(exist_ok=True)
     target = staged / final_name
-    shutil.copy2(upload, target)
+    if upload != target:
+        shutil.copy2(upload, target)
     sha, size = sha256_file(target)
     if size > MAX_BYTES:
         raise Refused(f"{size >> 20} Mo après traitement : aucune station n'accepte plus de {MAX_BYTES >> 30} Gio")
@@ -1046,16 +1076,40 @@ def publish(cfg, seckey, kind, tags, content=""):
     return {"id": event["id"], "kind": kind, "accepted": ok, "relay": why}
 
 
+def repair_deposit(args, cfg, email, dav, fiche, files, fiche_path, folder):
+    """Réparation : remet la fiche, l'affiche et les sous-titres à leur place ; le média, déjà là, n'est ni renvoyé ni changé.
+    Si la fiche dit « circle », la station republie l'événement 21/22 (l'ancien est supprimé, jamais doublé)."""
+    for name, local in files.items():
+        if name == fiche["file"]:
+            continue
+        say(f"remise de {name}…")
+        dav.put_file(f"{folder}/{name}", local)
+    dav.put_file(f"{folder}/{Path(fiche_path).name}", fiche_path)  # la fiche en dernier
+    result = {"repaired": f"{folder}/{fiche['file']}", "account": email, "event": None}
+    if wants_event(args, fiche):
+        result["event"] = share_by_station(dav, [f"{folder}/{Path(fiche_path).name}"])
+    journal({"account": email, "title": fiche["title"], "type": fiche["type"], "path": result["repaired"], "repair": True, "event": result["event"]})
+    return result
+
+
 def add_one(args, work, cfg, email, dav):
     """Un dépôt : préparation, envoi, événement. Rend (rapport, fiche)."""
     exists = (lambda folder, name: dav.etag(f"{folder}/{name}") is not None) if dav else None
     friend = (lambda w: friend_copy(dav, w)) if dav and not getattr(args, "own_copy", False) else None
+    repair = bool(getattr(args, "repair", False))
+    if repair:
+        if not dav:
+            raise Refused("--repair parle à la station : pas de --dry-run")
+        exists = friend = None
     try:
-        fiche, files, stem, fiche_path, folder = prepare(args, work, exists=exists, friend=friend)
+        fiche, files, stem, fiche_path, folder = prepare(args, work, exists=exists, friend=friend,
+                                                         fetch=(lambda d, n, dest: dav.get_to(f"{d}/{n}", dest)) if repair else None)
     except FromFriend as f:
         say(f.report["message"])
         journal({"account": email, "title": f.report["title"], "from_friend": f.report["from_friend"], "state": f.report["state"]})
         return {**f.report, "account": email}, None
+    if repair:
+        return repair_deposit(args, cfg, email, dav, fiche, files, fiche_path, folder), fiche
     needs_event = wants_event(args, fiche)
     if args.dry_run:
         out = Path(args.dry_run)

@@ -147,6 +147,9 @@ en WebVTT ; ceux d'image (DVD, PGS) sont ignorés : pas de transcription automat
   être pris pour l'original. Le mix n'est pas coupé lui-même : chaque morceau est retéléchargé séparément.
 - Taille d'un fichier : 4 Gio pour un MULTIPASS, 16 Gio pour une ZEN Card ou le Capitaine (plafonds de la station, qui
   refuse le dépôt au-delà ; le plugin refuse d'emblée plus de 16 Gio).
+- **Fiche perdue ou écrasée** : `media-add <le fichier d'origine> --title … --year … --repair` refait la fiche (catalogue TMDB, affiche,
+  sous-titres) d'un média déjà déposé. Le média n'est ni renvoyé ni réencodé : ses caractéristiques sont relues dans l'uCloud. Avec
+  `--level circle`, la station republie l'événement (l'ancien est supprimé). Pour un partage ultérieur : `media-share`.
 - Pas de reprise d'un dépôt interrompu, ni de republication d'un événement seul.
 - TMDB et `yt-dlp` ne sont testés qu'avec des réponses simulées.
 
