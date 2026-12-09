@@ -971,15 +971,36 @@ def secret_of(cfg, email):
         raise Refused(str(e))
 
 
+def local_key(cfg, email):
+    """Clé NOSTR du compte si elle est sur cette machine, sinon None : le compte est alors sur une autre station, qui signe
+    elle-même l'événement (`/api/v1/ucloud/media/share`)."""
+    try:
+        return secret_of(cfg, email)
+    except Refused:
+        return None
+
+
+def share_by_station(dav, fiche_paths, album=None):
+    """Publie l'événement 21/22 par la station (qui détient la clé du membre) ; rend {accepted, via, events}."""
+    body = {"paths": fiche_paths, "on": True}
+    if album:
+        body["list"] = {"kind": "album", "title": album}
+    status, res = dav.api("POST", "/api/v1/ucloud/media/share", body=body)
+    if status != 200:
+        say(f"la station n'a pas publié l'événement (HTTP {status}) : {res} ; réessayez plus tard avec media-share")
+        return {"accepted": False, "via": "station", "relay": f"HTTP {status}"}
+    return {"accepted": True, "via": "station", "events": (res or {}).get("events")}
+
+
 def attest(cfg, email):
     """Attestation de copie privée : posée **automatiquement** au premier dépôt `private_copy`. Locale (fichier `legal` du
     compte, comme le faisait ajouter_media.sh) : rien n'est publié, la station n'en lit rien."""
     legal = account_dir(cfg, email) / "legal"
     if legal.is_file():
         return False
-    seckey = secret_of(cfg, email)
+    seckey = local_key(cfg, email)  # compte d'une autre station : pas de clé ici, l'attestation reste valable
     legal.parent.mkdir(parents=True, exist_ok=True)
-    legal.write_text(nl.pubkey(seckey).hex() + "\n", encoding="utf-8")
+    legal.write_text((nl.pubkey(seckey).hex() if seckey else "station") + "\n", encoding="utf-8")
     say("copie privée attestée pour ce compte : " + CONSENT_TEXT)
     return True
 
@@ -1049,22 +1070,27 @@ def add_one(args, work, cfg, email, dav):
         return report, fiche
     if fiche["source"]["rights"] == "private_copy":
         attest(cfg, email)
-    seckey = secret_of(cfg, email) if needs_event else None
+    seckey = local_key(cfg, email) if needs_event else None
     cids = deposit(dav, folder, files, fiche_path)
     result = {"deposited": f"{folder}/{fiche['file']}", "account": email, "event": None}
     if needs_event:
         if not cids.get(fiche["file"]):
             say("la station n'a pas rendu l'empreinte (CID) du fichier : événement non publié")
         else:
-            kind, tags = event_of(fiche, cids)
-            result["event"] = publish(cfg, seckey, kind, tags, "" if fiche["type"] == "music" else fiche.get("overview") or "")
+            if seckey:
+                kind, tags = event_of(fiche, cids)
+                result["event"] = publish(cfg, seckey, kind, tags, "" if fiche["type"] == "music" else fiche.get("overview") or "")
+            else:  # pas de clé ici : la station signe avec la clé du membre
+                result["fiche_path"] = f"{folder}/{fiche_path.name}"
+                if not getattr(args, "defer_share", False):
+                    result["event"] = share_by_station(dav, [result["fiche_path"]])
     journal({"account": email, "title": fiche["title"], "type": fiche["type"], "path": result["deposited"], "event": result["event"]})
     return result, fiche
 
 
 def track_args(args, **over):
     """Arguments d'un dépôt de morceau dérivés de ceux du mix."""
-    base = {**vars(args), "type": "music", "source_kind": "web", "no_catalog": True, "year": None, "tmdb_id": None, "album_artist": None, "from_mix": None, "track": None}
+    base = {**vars(args), "type": "music", "source_kind": "web", "no_catalog": True, "year": None, "tmdb_id": None, "album_artist": None, "from_mix": None, "track": None, "defer_share": True}
     return argparse.Namespace(**{**base, **over})
 
 
@@ -1074,7 +1100,7 @@ def keep_whole(args, work, cfg, email, dav, mix, report):
     if args.dry_run:
         report["folder"] = library_plan("music", {"title": mix["title"]}, None, {"artist": mix["dj"], "album": "Mixes"})[0]
         return report
-    result, _ = add_one(track_args(args, title=mix["title"], artist=mix["dj"], album="Mixes"), work, cfg, email, dav)
+    result, _ = add_one(track_args(args, title=mix["title"], artist=mix["dj"], album="Mixes", defer_share=False), work, cfg, email, dav)
     report.update(result)
     return report
 
@@ -1118,7 +1144,9 @@ def add_mix(args, work, cfg, email, dav):
     if args.dry_run:
         report["tracks"] = [{"track": n, "query": q, "start_s": t} for n, (q, t) in enumerate(tracks, 1)]
         return report
-    seckey = secret_of(cfg, email) if args.level == "circle" and not args.no_event else None
+    seckey = local_key(cfg, email) if args.level == "circle" and not args.no_event else None
+    by_station = args.level == "circle" and not args.no_event and not seckey
+    shared_paths = []
     deposited, kept, no_match, failed, entries, events, from_friends = [], [], [], [], [], [], []
     for n, (query, start) in enumerate(tracks, 1):
         say(f"[{n}/{len(tracks)}] {query}")
@@ -1155,6 +1183,8 @@ def add_mix(args, work, cfg, email, dav):
                 from_friends.append({"track": query, "from": result["from_friend"], "state": result["state"]})
                 continue
             deposited.append(result["deposited"])
+            if result.get("fiche_path"):
+                shared_paths.append(result["fiche_path"])
             event_id = (result.get("event") or {}).get("id") if (result.get("event") or {}).get("accepted") else None
         if fiche:
             entries.append({"file": fiche["file"], "duration_s": fiche["technical"]["duration_s"], "label": f"{fiche['music']['artist']} - {fiche['title']}"})
@@ -1169,6 +1199,8 @@ def add_mix(args, work, cfg, email, dav):
         m3u.write_text(m3u8(entries), encoding="utf-8")
         dav.put_file(f"{folder}/{clean_name(mix['title'])}.m3u8", m3u)
         report["m3u8"] = f"{folder}/{clean_name(mix['title'])}.m3u8"
+    if by_station and shared_paths:
+        report["playlist"] = share_by_station(dav, shared_paths, album=mix["title"])
     if seckey and events:
         kind, tags = playlist_event_tags(mix, events)
         report["playlist"] = publish(cfg, seckey, kind, tags)
